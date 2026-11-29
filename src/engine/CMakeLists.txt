@@ -7,6 +7,10 @@ add_library(pb_engine STATIC
     src/input.cpp
     src/clock.cpp
     src/image.cpp
-    src/sha1.cpp)
+    src/sha1.cpp
+    src/config.cpp
+    src/file_util.cpp
+    src/actions.cpp
+    src/procedural.cpp)
 target_include_directories(pb_engine PUBLIC include)
 target_link_libraries(pb_engine PUBLIC pb_options)

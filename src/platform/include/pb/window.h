@@ -37,6 +37,10 @@ public:
     virtual const InputState& input() const = 0;
     virtual void setMouseCaptured(bool captured) = 0;
     virtual void setTitle(const std::string& title) = 0;
+    // Borderless fullscreen on the monitor the window is on; false restores
+    // the previous windowed placement.
+    virtual void setFullscreen(bool fullscreen) = 0;
+    virtual bool fullscreen() const = 0;
     virtual void requestClose() = 0;
 };
 

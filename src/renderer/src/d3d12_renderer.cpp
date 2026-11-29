@@ -22,6 +22,7 @@ namespace {
 
 constexpr UINT kFrameCount = 2;
 constexpr UINT kMaxDrawsPerFrame = 4096;
+constexpr UINT kMaxTextures = 1024;
 constexpr DXGI_FORMAT kBackBufferFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 constexpr DXGI_FORMAT kDepthFormat = DXGI_FORMAT_D32_FLOAT;
 
@@ -46,6 +47,7 @@ struct PerDrawConstants {
     float model[16];
     float color[4];
     float lightDir[4];
+    float uvScale[4];
 };
 constexpr UINT kConstantSlotSize = (sizeof(PerDrawConstants) + 255u) & ~255u;
 
@@ -55,14 +57,19 @@ cbuffer PerDraw : register(b0) {
     float4x4 model;
     float4 color;
     float4 lightDir;
+    float4 uvScale;
 };
-struct VSIn  { float3 pos : POSITION; float3 nrm : NORMAL; };
-struct VSOut { float4 pos : SV_Position; float3 nrm : NORMAL; };
+Texture2D albedo : register(t0);
+SamplerState samp : register(s0);
+
+struct VSIn  { float3 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD; };
+struct VSOut { float4 pos : SV_Position; float3 nrm : NORMAL; float2 uv : TEXCOORD; };
 
 VSOut VSMain(VSIn i) {
     VSOut o;
     o.pos = mul(mvp, float4(i.pos, 1.0));
     o.nrm = mul((float3x3)model, i.nrm);
+    o.uv = i.uv * uvScale.xy;
     return o;
 }
 
@@ -70,7 +77,8 @@ float4 PSMain(VSOut i) : SV_Target {
     float3 n = normalize(i.nrm);
     float ndl = saturate(dot(n, -normalize(lightDir.xyz)));
     float hemi = 0.5 + 0.5 * n.z;                    // sky/ground ambient
-    float3 lit = color.rgb * (0.18 + 0.14 * hemi + 0.68 * ndl);
+    float3 base = color.rgb * albedo.Sample(samp, i.uv).rgb;
+    float3 lit = base * (0.18 + 0.14 * hemi + 0.68 * ndl);
     return float4(lit, 1.0);
 }
 )hlsl";
@@ -136,6 +144,13 @@ public:
         createFrameResources();
         createPipeline();
         createSizeDependentResources();
+        createUploadContext();
+        {
+            Image white;
+            white.width = white.height = 1;
+            white.rgba = {255, 255, 255, 255};
+            whiteTexture_ = createTexture(white);
+        }
         log::info("D3D12 renderer ready: adapter='{}', {}x{}, tearing={}, vsync={}",
                   adapterName_, width_, height_, tearing_, vsync_);
     }
@@ -176,27 +191,84 @@ public:
 
     MeshHandle unitCube() override {
         if (cube_ != kInvalidMesh) return cube_;
-        // Each face: normal n with tangents u, v such that cross(u, v) == n,
-        // giving counter-clockwise winding when viewed from outside.
-        struct Face { Vec3 n, u, v; };
-        const Face faces[6] = {
-            {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}},  {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}},
-            {{0, 1, 0}, {0, 0, 1}, {1, 0, 0}},  {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}},
-            {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},  {{0, 0, -1}, {0, 1, 0}, {1, 0, 0}},
-        };
-        std::vector<Vertex> verts;
-        std::vector<std::uint32_t> idx;
-        for (const Face& f : faces) {
-            const auto base = static_cast<std::uint32_t>(verts.size());
-            const Vec3 c = f.n * 0.5f, u = f.u * 0.5f, v = f.v * 0.5f;
-            verts.push_back({c - u - v, f.n});
-            verts.push_back({c + u - v, f.n});
-            verts.push_back({c + u + v, f.n});
-            verts.push_back({c - u + v, f.n});
-            for (std::uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u}) idx.push_back(base + i);
-        }
-        cube_ = createMesh(verts, idx);
+        const MeshData m = makeUnitCube();
+        cube_ = createMesh(m.vertices, m.indices);
         return cube_;
+    }
+
+    TextureHandle createTexture(const Image& image) override {
+        const auto isPow2 = [](int v) { return v > 0 && (v & (v - 1)) == 0; };
+        if (!isPow2(image.width) || !isPow2(image.height) ||
+            image.rgba.size() != static_cast<size_t>(image.width) * static_cast<size_t>(image.height) * 4) {
+            throw std::runtime_error("createTexture: power-of-two RGBA8 image required");
+        }
+        if (textures_.size() >= kMaxTextures) throw std::runtime_error("createTexture: texture limit reached");
+        const std::vector<Image> mips = buildMipChain(image);
+
+        D3D12_RESOURCE_DESC d{};
+        d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        d.Width = static_cast<UINT64>(image.width);
+        d.Height = static_cast<UINT>(image.height);
+        d.DepthOrArraySize = 1;
+        d.MipLevels = static_cast<UINT16>(mips.size());
+        d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        ComPtr<ID3D12Resource> tex;
+        const auto hp = heapProps(D3D12_HEAP_TYPE_DEFAULT);
+        check(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COPY_DEST,
+                                               nullptr, IID_PPV_ARGS(&tex)),
+              "CreateCommittedResource(texture)");
+
+        std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp(mips.size());
+        std::vector<UINT> rows(mips.size());
+        std::vector<UINT64> rowBytes(mips.size());
+        UINT64 total = 0;
+        device_->GetCopyableFootprints(&d, 0, static_cast<UINT>(mips.size()), 0, fp.data(), rows.data(),
+                                       rowBytes.data(), &total);
+        ComPtr<ID3D12Resource> upload = createUploadBuffer(total, nullptr);
+        void* mapped = nullptr;
+        const D3D12_RANGE noRead{0, 0};
+        check(upload->Map(0, &noRead, &mapped), "texture upload Map");
+        for (size_t m = 0; m < mips.size(); ++m) {
+            const size_t srcPitch = static_cast<size_t>(mips[m].width) * 4;
+            for (UINT y = 0; y < rows[m]; ++y) {
+                std::memcpy(static_cast<std::uint8_t*>(mapped) + fp[m].Offset + static_cast<size_t>(y) * fp[m].Footprint.RowPitch,
+                            mips[m].rgba.data() + static_cast<size_t>(y) * srcPitch, srcPitch);
+            }
+        }
+        upload->Unmap(0, nullptr);
+
+        check(uploadAllocator_->Reset(), "upload allocator Reset");
+        check(uploadList_->Reset(uploadAllocator_.Get(), nullptr), "upload list Reset");
+        for (size_t m = 0; m < mips.size(); ++m) {
+            D3D12_TEXTURE_COPY_LOCATION dst{};
+            dst.pResource = tex.Get();
+            dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            dst.SubresourceIndex = static_cast<UINT>(m);
+            D3D12_TEXTURE_COPY_LOCATION src{};
+            src.pResource = upload.Get();
+            src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            src.PlacedFootprint = fp[m];
+            uploadList_->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+        }
+        auto toSrv = transition(tex.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        uploadList_->ResourceBarrier(1, &toSrv);
+        check(uploadList_->Close(), "upload list Close");
+        ID3D12CommandList* lists[] = {uploadList_.Get()};
+        queue_->ExecuteCommandLists(1, lists);
+        waitForGpu();  // simple and safe: textures are created at load time
+
+        const auto index = static_cast<UINT>(textures_.size());
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        srv.Format = d.Format;
+        srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srv.Texture2D.MipLevels = d.MipLevels;
+        D3D12_CPU_DESCRIPTOR_HANDLE cpu = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+        cpu.ptr += static_cast<SIZE_T>(index) * srvStride_;
+        device_->CreateShaderResourceView(tex.Get(), &srv, cpu);
+        textures_.push_back(std::move(tex));
+        return static_cast<TextureHandle>(index);
     }
 
     void resize(int width, int height) override {
@@ -239,6 +311,8 @@ public:
         cmd_->RSSetViewports(1, &vp);
         cmd_->RSSetScissorRects(1, &scissor);
         cmd_->SetGraphicsRootSignature(rootSignature_.Get());
+        ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
+        cmd_->SetDescriptorHeaps(1, heaps);
         cmd_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
         UINT draws = 0;
@@ -261,6 +335,8 @@ public:
             c.lightDir[0] = view.lightDirection.x;
             c.lightDir[1] = view.lightDirection.y;
             c.lightDir[2] = view.lightDirection.z;
+            c.uvScale[0] = item.uvScale.x;
+            c.uvScale[1] = item.uvScale.y;
             std::memcpy(frame.constantsMapped + static_cast<size_t>(draws) * kConstantSlotSize, &c,
                         sizeof(c));
 
@@ -273,6 +349,10 @@ public:
             cmd_->SetGraphicsRootConstantBufferView(
                 0, frame.constants->GetGPUVirtualAddress() +
                        static_cast<UINT64>(draws) * kConstantSlotSize);
+            const TextureHandle t = item.texture < textures_.size() ? item.texture : whiteTexture_;
+            D3D12_GPU_DESCRIPTOR_HANDLE srvGpu = srvHeap_->GetGPUDescriptorHandleForHeapStart();
+            srvGpu.ptr += static_cast<UINT64>(t) * srvStride_;
+            cmd_->SetGraphicsRootDescriptorTable(1, srvGpu);
             cmd_->DrawIndexedInstanced(mesh.indexCount, 1, 0, 0, 0);
             ++draws;
         }
@@ -363,7 +443,12 @@ public:
 
     std::string adapterName() const override { return adapterName_; }
     bool tearingSupported() const override { return tearing_; }
-    RendererStats stats() const override { return stats_; }
+    RendererStats stats() const override {
+        RendererStats s = stats_;
+        s.textures = static_cast<std::uint32_t>(textures_.size());
+        s.meshes = static_cast<std::uint32_t>(meshes_.size());
+        return s;
+    }
 
 private:
     struct Frame {
@@ -490,14 +575,32 @@ private:
     }
 
     void createPipeline() {
-        D3D12_ROOT_PARAMETER param{};
-        param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        param.Descriptor.ShaderRegister = 0;
-        param.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        D3D12_ROOT_PARAMETER params[2]{};
+        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[0].Descriptor.ShaderRegister = 0;
+        params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        D3D12_DESCRIPTOR_RANGE range{};
+        range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        range.NumDescriptors = 1;
+        range.BaseShaderRegister = 0;
+        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        params[1].DescriptorTable.NumDescriptorRanges = 1;
+        params[1].DescriptorTable.pDescriptorRanges = &range;
+        params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
+        D3D12_STATIC_SAMPLER_DESC sampler{};
+        sampler.Filter = D3D12_FILTER_ANISOTROPIC;
+        sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+        sampler.MaxAnisotropy = 8;
+        sampler.MaxLOD = D3D12_FLOAT32_MAX;
+        sampler.ShaderRegister = 0;
+        sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
         D3D12_ROOT_SIGNATURE_DESC rs{};
-        rs.NumParameters = 1;
-        rs.pParameters = &param;
+        rs.NumParameters = 2;
+        rs.pParameters = params;
+        rs.NumStaticSamplers = 1;
+        rs.pStaticSamplers = &sampler;
         rs.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
 
         ComPtr<ID3DBlob> blob, err;
@@ -515,6 +618,8 @@ private:
             {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
              D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
             {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12,
+             D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24,
              D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         };
 
@@ -568,6 +673,21 @@ private:
               "CreateCommittedResource(depth)");
         device_->CreateDepthStencilView(depth_.Get(), nullptr,
                                         dsvHeap_->GetCPUDescriptorHandleForHeapStart());
+    }
+
+    void createUploadContext() {
+        check(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&uploadAllocator_)),
+              "CreateCommandAllocator(upload)");
+        check(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadAllocator_.Get(), nullptr,
+                                         IID_PPV_ARGS(&uploadList_)),
+              "CreateCommandList(upload)");
+        check(uploadList_->Close(), "upload list initial Close");
+        D3D12_DESCRIPTOR_HEAP_DESC h{};
+        h.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        h.NumDescriptors = kMaxTextures;
+        h.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+        check(device_->CreateDescriptorHeap(&h, IID_PPV_ARGS(&srvHeap_)), "CreateDescriptorHeap(SRV)");
+        srvStride_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     }
 
     ComPtr<ID3D12Resource> createUploadBuffer(UINT64 bytes, const void* initialData) {
@@ -636,6 +756,12 @@ private:
 
     std::vector<Mesh> meshes_;
     MeshHandle cube_ = kInvalidMesh;
+    std::vector<ComPtr<ID3D12Resource>> textures_;
+    TextureHandle whiteTexture_ = kInvalidTexture;
+    ComPtr<ID3D12DescriptorHeap> srvHeap_;
+    UINT srvStride_ = 0;
+    ComPtr<ID3D12CommandAllocator> uploadAllocator_;
+    ComPtr<ID3D12GraphicsCommandList> uploadList_;
     RendererStats stats_;
 
     bool captureRequested_ = false;

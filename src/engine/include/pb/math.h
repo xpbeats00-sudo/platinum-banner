@@ -33,6 +33,15 @@ inline float length(Vec3 a) { return std::sqrt(dot(a, a)); }
 Vec3 normalize(Vec3 a);
 inline constexpr Vec3 lerp(Vec3 a, Vec3 b, float t) { return a + (b - a) * t; }
 
+struct Vec2 {
+    float x = 0, y = 0;
+};
+
+// Component access by axis index (0 = x, 1 = y, 2 = z).
+inline constexpr float axis(const Vec3& v, int i) { return i == 0 ? v.x : (i == 1 ? v.y : v.z); }
+inline constexpr float& axis(Vec3& v, int i) { return i == 0 ? v.x : (i == 1 ? v.y : v.z); }
+inline float lengthXY(Vec3 a) { return std::sqrt(a.x * a.x + a.y * a.y); }
+
 struct Vec4 {
     float x = 0, y = 0, z = 0, w = 0;
 };

@@ -4,8 +4,11 @@ add_executable(pb_tests
     test_camera_input.cpp
     test_clock_log.cpp
     test_package.cpp
-    test_assets.cpp)
-target_link_libraries(pb_tests PRIVATE pb_options pb_engine pb_assets)
+    test_assets.cpp
+    test_engine_systems.cpp
+    test_gameplay.cpp)
+target_link_libraries(pb_tests PRIVATE pb_options pb_engine pb_assets pb_persistence pb_gameplay)
+target_compile_definitions(pb_tests PRIVATE PB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 add_test(NAME unit COMMAND pb_tests)
 

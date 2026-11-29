@@ -187,6 +187,7 @@ int runGamedata(const char* dir) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);  // keep output if a test crashes
     pb::log::init({}, pb::log::Level::Error);
     if (argc == 3 && std::strcmp(argv[1], "--gamedata") == 0) return runGamedata(argv[2]);
 

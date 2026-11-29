@@ -32,12 +32,22 @@ bool mapKey(WPARAM vk, LPARAM lparam, Key& out) {
         case 'E': out = Key::E; return true;
         case 'R': out = Key::R; return true;
         case 'F': out = Key::F; return true;
+        case 'C': out = Key::C; return true;
+        case 'G': out = Key::G; return true;
+        case 'I': out = Key::I; return true;
+        case 'M': out = Key::M; return true;
+        case '1': out = Key::Digit1; return true;
+        case '2': out = Key::Digit2; return true;
+        case '3': out = Key::Digit3; return true;
         case VK_SPACE: out = Key::Space; return true;
         case VK_CONTROL:
             // Bit 24 = extended key = right ctrl; only left is mapped.
             if (lparam & (1 << 24)) return false;
             out = Key::LeftCtrl; return true;
         case VK_SHIFT: out = Key::LeftShift; return true;
+        case VK_MENU:
+            if (lparam & (1 << 24)) return false;
+            out = Key::LeftAlt; return true;
         case VK_ESCAPE: out = Key::Escape; return true;
         case VK_RETURN: out = Key::Enter; return true;
         case VK_TAB: out = Key::Tab; return true;
@@ -49,6 +59,9 @@ bool mapKey(WPARAM vk, LPARAM lparam, Key& out) {
         case VK_F2: out = Key::F2; return true;
         case VK_F3: out = Key::F3; return true;
         case VK_F4: out = Key::F4; return true;
+        case VK_F5: out = Key::F5; return true;
+        case VK_F9: out = Key::F9; return true;
+        case VK_F11: out = Key::F11; return true;
         default: return false;
     }
 }
@@ -172,6 +185,32 @@ public:
     }
 
     void setTitle(const std::string& title) override { SetWindowTextW(hwnd_, widen(title).c_str()); }
+
+    void setFullscreen(bool on) override {
+        if (on == fullscreen_) return;
+        const bool wasCaptured = input_.mouseCaptured;
+        if (wasCaptured) setMouseCaptured(false);
+        if (on) {
+            windowedPlacement_.length = sizeof(windowedPlacement_);
+            GetWindowPlacement(hwnd_, &windowedPlacement_);
+            MONITORINFO mi{};
+            mi.cbSize = sizeof(mi);
+            GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi);
+            SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+            SetWindowPos(hwnd_, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
+                         mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
+                         SWP_FRAMECHANGED | SWP_NOOWNERZORDER);
+        } else {
+            SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+            SetWindowPlacement(hwnd_, &windowedPlacement_);
+            SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        }
+        fullscreen_ = on;
+        log::info("display mode: {}", on ? "borderless fullscreen" : "windowed");
+        if (wasCaptured) setMouseCaptured(true);
+    }
+    bool fullscreen() const override { return fullscreen_; }
     void requestClose() override { PostMessageW(hwnd_, WM_CLOSE, 0, 0); }
 
 private:
@@ -217,12 +256,12 @@ private:
                 if (msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP) break;
                 return 0;
             }
-            case WM_LBUTTONDOWN: input_.mouseDown[0] = true; return 0;
-            case WM_LBUTTONUP:   input_.mouseDown[0] = false; return 0;
-            case WM_RBUTTONDOWN: input_.mouseDown[1] = true; return 0;
-            case WM_RBUTTONUP:   input_.mouseDown[1] = false; return 0;
-            case WM_MBUTTONDOWN: input_.mouseDown[2] = true; return 0;
-            case WM_MBUTTONUP:   input_.mouseDown[2] = false; return 0;
+            case WM_LBUTTONDOWN: input_.setMouseButton(MouseButton::Left, true); return 0;
+            case WM_LBUTTONUP:   input_.setMouseButton(MouseButton::Left, false); return 0;
+            case WM_RBUTTONDOWN: input_.setMouseButton(MouseButton::Right, true); return 0;
+            case WM_RBUTTONUP:   input_.setMouseButton(MouseButton::Right, false); return 0;
+            case WM_MBUTTONDOWN: input_.setMouseButton(MouseButton::Middle, true); return 0;
+            case WM_MBUTTONUP:   input_.setMouseButton(MouseButton::Middle, false); return 0;
             case WM_MOUSEWHEEL:
                 input_.wheel += static_cast<float>(GET_WHEEL_DELTA_WPARAM(wp)) / WHEEL_DELTA;
                 return 0;
@@ -258,6 +297,7 @@ private:
             pad = {};
             return;
         }
+        if (!pad.connected) log::info("gamepad connected (XInput slot 0)");
         const auto norm = [](SHORT v) { return v < 0 ? v / 32768.0f : v / 32767.0f; };
         const Stick l = applyRadialDeadzone(norm(st.Gamepad.sThumbLX), norm(st.Gamepad.sThumbLY),
                                             XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE / 32767.0f);
@@ -274,7 +314,7 @@ private:
         pad.rightY = r.y;
         pad.leftTrigger = trig(st.Gamepad.bLeftTrigger);
         pad.rightTrigger = trig(st.Gamepad.bRightTrigger);
-        pad.buttons = mapPadButtons(st.Gamepad.wButtons);
+        input_.setPadButtons(mapPadButtons(st.Gamepad.wButtons));
     }
 
     HINSTANCE instance_ = nullptr;
@@ -283,6 +323,8 @@ private:
     bool open_ = true;
     bool resized_ = false;
     bool minimized_ = false;
+    bool fullscreen_ = false;
+    WINDOWPLACEMENT windowedPlacement_{};
     InputState input_;
     std::vector<BYTE> rawBuffer_;
 };

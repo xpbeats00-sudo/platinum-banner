@@ -25,6 +25,8 @@ endif()
 
 add_subdirectory(src/engine)
 add_subdirectory(src/assets)
+add_subdirectory(src/persistence)
+add_subdirectory(src/gameplay)
 add_subdirectory(src/platform)
 add_subdirectory(src/renderer)
 add_subdirectory(src/native)

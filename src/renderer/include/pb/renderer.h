@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "pb/math.h"
+#include "pb/procedural.h"
 
 namespace pb::render {
 
@@ -22,18 +23,20 @@ struct RendererDesc {
     bool debugLayer = false;
 };
 
-struct Vertex {
-    Vec3 position;
-    Vec3 normal;
-};
+// Same layout as pb::MeshVertex so procedural/imported meshes upload as-is.
+using Vertex = MeshVertex;
 
 using MeshHandle = std::uint32_t;
 inline constexpr MeshHandle kInvalidMesh = 0xFFFFFFFFu;
+using TextureHandle = std::uint32_t;
+inline constexpr TextureHandle kInvalidTexture = 0xFFFFFFFFu;  // = built-in white
 
 struct DrawItem {
     MeshHandle mesh = kInvalidMesh;
     Mat4 model;
     Vec3 color{1, 1, 1};
+    TextureHandle texture = kInvalidTexture;
+    Vec2 uvScale{1, 1};  // texture repeats across the mesh's 0..1 UVs
 };
 
 struct FrameView {
@@ -45,6 +48,8 @@ struct FrameView {
 struct RendererStats {
     std::uint64_t framesPresented = 0;
     std::uint32_t drawCallsLastFrame = 0;
+    std::uint32_t textures = 0;
+    std::uint32_t meshes = 0;
 };
 
 class Renderer {
@@ -58,6 +63,10 @@ public:
                                   std::span<const std::uint32_t> indices) = 0;
     // Unit cube centred on the origin, created on first use.
     virtual MeshHandle unitCube() = 0;
+
+    // RGBA8 texture with a generated box-filtered mip chain. Width and height
+    // must be powers of two. Throws on failure.
+    virtual TextureHandle createTexture(const Image& image) = 0;
 
     virtual void resize(int width, int height) = 0;
     virtual void render(const FrameView& view, std::span<const DrawItem> items) = 0;
