@@ -20,21 +20,53 @@ None of that has been reproduced on this machine.
 
 ## What this route needs, and where this machine stands
 
-| Requirement | Source | Status here |
-|---|---|---|
-| Content packages, build 56578 | your dump | **Have.** 2,105 files, fully verified |
-| **Decrypted `eboot.bin`**, CUSA00219 app 01.33 (build 56578, SHA-256 `672f0341…0833`) | dumped from a PS4 you own | **Missing.** Not in the supplied archive |
-| `sce_sys` / app metadata for the title | same dump | **Missing** |
-| **PS4 system modules** (their check expects 37 decrypted firmware 11.00 modules with a hash receipt) | dumped from your console | **Missing** |
-| shadPS4 fork `p3n1cillin/d1reimagined-shadps4` branch `d1` | public, GPL-2.0-or-later | **Cloned** as submodule at `73ef311` (45 nested submodules not yet fetched); **not built** |
-| clang-cl (their script pins official LLVM 23.1.3) to build the fork | llvm.org release, or the Visual Studio "C++ Clang Compiler for Windows" component | **Missing** |
-| CMake, Ninja, MSVC, Windows SDK | — | Have (project-local CMake/Ninja; VS 2022 17.14) |
-| Rust services (`ps4/d1-server`) | D1 Reimagined | Buildable per crate on Windows; their launcher runs them **inside WSL** |
-| **WSL** (their Windows launcher starts the servers with `wsl.exe`) | Windows feature | **Broken here**: `wsl --status` returns `REGDB_E_CLASSNOTREG` |
-| PowerShell 7 (`pwsh`) for their scripts | Microsoft | **Missing** (only Windows PowerShell 5.1) |
-| ~50 loopback host redirects in the Windows `hosts` file | their `d1-hosts.txt` | Not applied (needs admin) |
-| Firewall rule blocking the emulator's outbound traffic | their readiness check | Not applied (needs admin) |
-| Vulkan-capable GPU | — | Have (RTX 5060 Laptop, 32 GB RAM, i7-14650HX) |
+Run `tools\pc-route\Test-PcRouteReadiness.ps1` for the live version of this
+table; it checks every input against upstream's pinned hashes and changes
+nothing. Last run 2026-11-29: 9 passed, 7 failed, 1 warning.
+
+| Requirement | Status here |
+|---|---|
+| Content packages, build 56578 | **Have.** 2,105 files, verified |
+| shadPS4 fork (`p3n1cillin/d1reimagined-shadps4` @ `73ef311`, branch `d1`) | **Built**: `build\shadps4\shadPS4.exe` (59.8 MB) with the fork's own script and LLVM 23.1.3 clang-cl. `--help` runs. Fork unit tests: 8 pass, 1 does not compile (upstream test script omits an include path) |
+| Service stand-ins as Windows executables (`shadnet-server`, `d1-responder`, `d1-activity-host`) | **Built** natively. Upstream's launcher supports this all-Windows mode, so **WSL is not required** |
+| clang-cl toolchain | **Have**, project-local in `.toolchains\` (official LLVM release, SHA-256 verified) |
+| Launch image `eboot.bin` (29,276,248 bytes, SHA-256 `ebee5df2…2a02`) | **Missing** - yours to supply |
+| Analysis image `eboot.elf` (29,249,016 bytes, SHA-256 `672f0341…0833`) | **Missing** - yours to supply |
+| `sce_sys\param.sfo` for the title | **Missing** - yours to supply |
+| Console system modules (26 on firmware 10.01, or 37 on 11.00) | **Missing** - yours to supply |
+| PowerShell 7 (`pwsh`) | **Missing**; upstream's launch scripts need it |
+| Lab network address `10.77.0.2` (upstream's `d1-lab-net.ps1`, administrator) | **Absent** |
+| Firewall rule blocking the emulator's outbound traffic (administrator) | **Absent** |
+| GPU / RAM / CPU, Vulkan runtime | Fine |
+
+Where your private inputs go (all under git-ignored `gamedata\`):
+
+```
+gamedata\CUSA00219\eboot.bin
+gamedata\CUSA00219\sce_sys\param.sfo
+gamedata\eboot.elf
+gamedata\sys_modules```
+
+No boot has been attempted, and none can be until those inputs exist.
+
+## What "native for PC" means on this route
+
+* The PS4 is an x86-64 machine. Under shadPS4 the game's own machine code
+  already runs **directly on the PC's CPU**; nothing interprets or translates
+  CPU instructions (apart from a few patched sequences). What is emulated is
+  the operating-system and library surface and the graphics API (the
+  console's GPU commands and shaders are translated to Vulkan).
+* What already exists in the fork toward a PC experience: keyboard and mouse
+  with raw mouse look and a remappable layout (`D1_PC_LAYOUT=1`), display and
+  resolution settings, an experimental unlocked frame rate (upstream measures
+  34-38 fps in heavy scenes, limited by per-draw cost in the emulator).
+* What a *true* native port would be: rehosting or statically recompiling the
+  game executable against Windows and a native renderer. That work starts
+  from the executable, which is not here, and neither upstream has attempted
+  it. It cannot be begun, sized or tested without that file.
+* What was done here toward a PC-only setup: the emulator and all three
+  services now build and run as ordinary Windows programs with a project-
+  local toolchain, removing the Linux/WSL dependency from the route.
 
 ## Things you should know before going further
 
@@ -57,25 +89,12 @@ None of that has been reproduced on this machine.
    public services; their launchers refuse to start unless they can prove
    isolation. Any run here should keep that property.
 
-## What I can do next without anything from you
-
-* Fetch the fork's nested submodules and build `shadPS4.exe` — once a clang-cl
-  toolchain is available (a download I'd want your OK for; see below).
-* Build the Windows-buildable service crates and run their offline tests
-  (already done once in the audit: 1,217 passed across 16 crates).
-* Prepare a `paths.json` layout mapping their expected folders onto this
-  project's `gamedata/` and `third_party/` without copying 50 GB.
-
 ## What needs your decision or action
 
-* **Supply** the decrypted 01.33 `eboot.bin`, `sce_sys`, and firmware modules
-  from your own console (placed under `gamedata/`, which is git-ignored).
-* **Approve or perform** the system-level changes: repair/enable WSL, install
-  PowerShell 7, hosts-file redirects, the outbound firewall rule.
-* **Approve a toolchain download:** LLVM 23.1.3 for Windows from the official
-  LLVM GitHub releases (hundreds of MB, extracted project-locally), or add the
-  Clang component through the Visual Studio Installer yourself.
-* **Decide** on point 2 above.
+* **Supply** the four private inputs above from your own console.
+* **Approve or perform** three machine changes: install PowerShell 7, add the
+  lab address, add the outbound firewall block for the emulator.
+* **Decide** on point 2 above (client patches).
 
 ## Relation to `platinum_banner.exe`
 

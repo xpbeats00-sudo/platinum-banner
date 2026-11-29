@@ -29,3 +29,6 @@ research/findings/packages_tar_extract.err
 .vs/
 .vscode/
 CMakeUserPresets.json
+
+# --- Project-local toolchains (downloaded, not committed) ---
+.toolchains/
