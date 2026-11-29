@@ -45,7 +45,8 @@ Where your private inputs go (all under git-ignored `gamedata\`):
 gamedata\CUSA00219\eboot.bin
 gamedata\CUSA00219\sce_sys\param.sfo
 gamedata\eboot.elf
-gamedata\sys_modules```
+gamedata\sys_modules\
+```
 
 No boot has been attempted, and none can be until those inputs exist.
 
