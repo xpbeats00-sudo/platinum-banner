@@ -6,8 +6,9 @@ add_executable(pb_tests
     test_package.cpp
     test_assets.cpp
     test_engine_systems.cpp
-    test_gameplay.cpp)
-target_link_libraries(pb_tests PRIVATE pb_options pb_engine pb_assets pb_persistence pb_gameplay)
+    test_gameplay.cpp
+    test_audio.cpp)
+target_link_libraries(pb_tests PRIVATE pb_options pb_engine pb_assets pb_persistence pb_gameplay pb_audio_synth)
 target_compile_definitions(pb_tests PRIVATE PB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 add_test(NAME unit COMMAND pb_tests)
@@ -35,6 +36,10 @@ add_test(NAME autoplay_mission_hardware
             --screenshot ${CMAKE_BINARY_DIR}/autoplay.bmp
             --log ${CMAKE_BINARY_DIR}/autoplay.log)
 set_tests_properties(smoke_warp smoke_hardware autoplay_mission_hardware PROPERTIES TIMEOUT 180)
+
+# Real audio output path at volume 0; skipped when the machine has no device.
+add_test(NAME audio_device COMMAND platinum_banner --audio-test --log ${CMAKE_BINARY_DIR}/audio_test.log)
+set_tests_properties(audio_device PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
 
 # Python tooling tests (synthetic inputs only).
 find_package(Python3 COMPONENTS Interpreter)

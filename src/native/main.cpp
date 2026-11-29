@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
     try {
         if (!opt.packageInfo.empty()) rc = pb::app::runPackageInfo(opt);
         else if (!opt.packagesDir.empty()) rc = pb::app::runPackageSummary(opt);
+        else if (opt.audioTest) rc = pb::app::runAudioTest();
         else rc = pb::app::runGame(opt);
     } catch (const std::exception& e) {
         pb::log::error("fatal: {}", e.what());

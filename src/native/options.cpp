@@ -20,8 +20,10 @@ void printUsage() {
         "  --vsync                  lock presentation to display refresh\n"
         "  --warp                   use the software (WARP) adapter\n"
         "  --debug-layer            enable the D3D12 debug layer if installed\n"
+        "  --mute                   no sound\n"
         "\n"
         "Automation:\n"
+        "  --audio-test             play each placeholder effect once (exit 77 if no device)\n"
         "  --hidden                 do not show the window\n"
         "  --smoke-frames N         render N frames, then exit 0 on success\n"
         "  --screenshot FILE.bmp    with --smoke-frames: save the final frame; fail if blank\n"
@@ -71,6 +73,8 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--verbose") { o.verbose = true; }
         else if (a == "--autoplay") { o.autoplay = true; }
         else if (a == "--expect-mission-complete") { o.expectMissionComplete = true; }
+        else if (a == "--mute") { o.mute = true; }
+        else if (a == "--audio-test") { o.audioTest = true; }
         PB_VALUE("--width", o.width = std::atoi(v))
         PB_VALUE("--height", o.height = std::atoi(v))
         PB_VALUE("--level", o.level = v)

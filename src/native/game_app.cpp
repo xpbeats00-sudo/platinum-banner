@@ -6,12 +6,14 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "app_paths.h"
 #include "pb/actions.h"
+#include "pb/audio.h"
 #include "pb/autopilot.h"
 #include "pb/clock.h"
 #include "pb/config.h"
@@ -121,7 +123,42 @@ struct LatchedPresses {
     }
 };
 
+struct SoundBank {
+    std::map<audio::Effect, std::shared_ptr<const audio::SoundBuffer>> sounds;
+    void build() {
+        using E = audio::Effect;
+        std::uint32_t seed = 11;
+        for (E e : {E::ShotLight, E::ShotHeavy, E::ShotScatter, E::Hit, E::Kill, E::PlayerHurt, E::Objective,
+                    E::MissionComplete, E::Reload}) {
+            sounds[e] = std::make_shared<audio::SoundBuffer>(audio::synthesize(e, seed++));
+        }
+    }
+};
+
 }  // namespace
+
+int runAudioTest() {
+    auto dev = audio::AudioDevice::create();
+    if (!dev->available()) {
+        log::info("audio test skipped: {}", dev->description());
+        return 77;
+    }
+    SoundBank bank;
+    bank.build();
+    int queued = 0;
+    for (const auto& [effect, sound] : bank.sounds) {
+        // Volume 0: exercises the whole output path without making noise.
+        if (dev->play(sound, 0.0f, 0.0f)) ++queued;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    while (dev->activeVoices() > 0 && std::chrono::steady_clock::now() - start < std::chrono::seconds(5)) {
+        dev->update();
+        Sleep(10);
+    }
+    log::info("audio test: {} of {} effects queued, {} still playing after wait", queued, bank.sounds.size(),
+              dev->activeVoices());
+    return (queued == static_cast<int>(bank.sounds.size()) && dev->activeVoices() == 0) ? 0 : 1;
+}
 
 int runGame(const Options& opt) {
     namespace chr = std::chrono;
@@ -160,6 +197,12 @@ int runGame(const Options& opt) {
     rd.debugLayer = opt.debugLayer;
     auto renderer = render::Renderer::create(rd);
     const ViewResources res = createViewResources(*renderer);
+    std::unique_ptr<audio::AudioDevice> sound;
+    SoundBank bank;
+    if (!opt.mute && opt.smokeFrames < 0) {
+        sound = audio::AudioDevice::create();
+        bank.build();
+    }
 
     const bool automated = opt.smokeFrames >= 0;
     FixedStepClock clock(1.0 / 60.0);
@@ -169,6 +212,15 @@ int runGame(const Options& opt) {
     LatchedPresses latched;
     std::vector<render::DrawItem> drawList;
     float yaw = world.yaw(), pitch = world.pitch();
+    Vec3 eyePrev = world.player().eyePosition(), eyeCurr = eyePrev;
+    Vec3 listener = eyeCurr, listenerRight{0, -1, 0};
+    const auto playAt = [&](audio::Effect e, Vec3 pos, float volume) {
+        if (!sound || !sound->available()) return;
+        const Vec3 d = pos - listener;
+        const float dist = length(d);
+        const float pan = dist > 0.5f ? dot(d * (1.0f / dist), listenerRight) : 0.0f;
+        sound->play(bank.sounds[e], volume / (1.0f + dist * 0.04f), pan);
+    };
     const auto savePath = userDir / "saves" / (world.mission().def().id.empty() ? "default.sav" : world.mission().def().id + ".sav");
     std::uint64_t saveCount = 0;
     int kills = 0, deaths = 0;
@@ -214,6 +266,7 @@ int runGame(const Options& opt) {
             if (persist::readSave(savePath, s, err) && world.applySave(s, err)) {
                 yaw = world.yaw();
                 pitch = world.pitch();
+                eyePrev = eyeCurr = world.player().eyePosition();
                 saveCount = s.saveCount;
                 log::info("loaded {}", savePath.string());
             } else {
@@ -261,17 +314,36 @@ int runGame(const Options& opt) {
                 cmd.move.yaw = world.yaw();
                 cmd.pitch = world.pitch();
             }
+            const Vec3 before = world.player().eyePosition();
             world.step(stepDt, cmd);
+            eyePrev = before;
+            eyeCurr = world.player().eyePosition();
+            if (length(eyeCurr - eyePrev) > 2.0f) eyePrev = eyeCurr;  // teleport: do not smear
             for (const game::GameEvent& ev : world.takeEvents()) {
                 using T = game::GameEvent::Type;
-                if (ev.type == T::Shot) view.recoil = 1.0f;
-                if (ev.type == T::PlayerDamaged) view.damageFlash = 1.0f;
+                if (ev.type == T::Shot) {
+                    view.recoil = 1.0f;
+                    const auto& w = world.loadout().active().def();
+                    playAt(w.pellets > 1 ? audio::Effect::ShotScatter
+                                         : (w.damage >= 40 ? audio::Effect::ShotHeavy : audio::Effect::ShotLight),
+                           ev.position, 0.55f);
+                }
+                if (ev.type == T::PlayerDamaged) {
+                    view.damageFlash = 1.0f;
+                    playAt(audio::Effect::PlayerHurt, listener, 0.6f);
+                }
+                if (ev.type == T::Hit) playAt(audio::Effect::Hit, listener, 0.35f);
+                if (ev.type == T::Kill) playAt(audio::Effect::Kill, listener, 0.5f);
+                if (ev.type == T::Reload) playAt(audio::Effect::Reload, listener, 0.5f);
+                if (ev.type == T::ObjectiveCompleted) playAt(audio::Effect::Objective, listener, 0.55f);
+                if (ev.type == T::MissionCompleted) playAt(audio::Effect::MissionComplete, listener, 0.6f);
                 if (ev.type == T::Kill) ++kills;
                 if (ev.type == T::PlayerDied) ++deaths;
                 if (ev.type == T::MissionCompleted) missionCompleted = true;
                 if (ev.type == T::PlayerRespawned) {
                     yaw = world.yaw();
                     pitch = world.pitch();
+                    eyePrev = eyeCurr = world.player().eyePosition();
                 }
                 if (ev.type != T::Shot && ev.type != T::Hit && ev.type != T::PlayerDamaged) {
                     log::info("[t={:.1f}s] {}: {}", world.time(), eventName(ev.type), ev.text);
@@ -286,7 +358,15 @@ int runGame(const Options& opt) {
         view.damageFlash = std::max(0.0f, view.damageFlash - dt * 3.0f);
 
         if (!window->minimized()) {
-            const Camera cam = makeCamera(world, view, radians(settings.fovDegrees));
+            // Interpolate the eye between the last two simulation steps; look
+            // direction comes straight from input at frame rate.
+            const float alpha = automated ? 1.0f : static_cast<float>(clock.alpha());
+            const Vec3 eye = lerp(eyePrev, eyeCurr, alpha);
+            const Camera cam = makeCamera(world, view, radians(settings.fovDegrees), eye,
+                                          playerControls ? yaw : world.yaw(), playerControls ? pitch : world.pitch());
+            listener = cam.position;
+            listenerRight = cam.right();
+            if (sound) sound->update();
             buildDrawList(world, res, view, cam, drawList);
             render::FrameView fv;
             fv.viewProjection = cam.viewProjection(static_cast<float>(window->width()) / static_cast<float>(window->height()));

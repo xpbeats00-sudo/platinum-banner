@@ -51,14 +51,13 @@ ViewResources createViewResources(render::Renderer& renderer) {
     return r;
 }
 
-Camera makeCamera(const game::GameWorld& world, const ViewState& view, float fovY) {
+Camera makeCamera(const game::GameWorld& world, const ViewState& view, float fovY, Vec3 eye, float yaw, float pitch) {
     Camera cam;
     cam.fovY = fovY;
     cam.zNear = 0.05f;
     cam.zFar = 2000.0f;
-    cam.yaw = world.yaw();
-    cam.pitch = world.pitch();
-    const Vec3 eye = world.player().eyePosition();
+    cam.yaw = yaw;
+    cam.pitch = pitch;
     if (!view.thirdPerson) {
         cam.position = eye;
         return cam;

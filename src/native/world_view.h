@@ -27,7 +27,10 @@ struct ViewState {
 
 // Camera for the current player view (first or third person). Third person
 // pulls in when the boom would pass through geometry.
-Camera makeCamera(const game::GameWorld& world, const ViewState& view, float fovYRadians);
+// `eye`, `yaw` and `pitch` are passed in so the caller can interpolate the
+// position between simulation steps and apply mouse look at frame rate.
+Camera makeCamera(const game::GameWorld& world, const ViewState& view, float fovYRadians, Vec3 eye, float yaw,
+                  float pitch);
 
 void buildDrawList(const game::GameWorld& world, const ViewResources& res, const ViewState& view,
                    const Camera& camera, std::vector<render::DrawItem>& out);

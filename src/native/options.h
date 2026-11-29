@@ -23,6 +23,8 @@ struct Options {
     bool autoplay = false;          // scripted test driver plays the level
     bool expectMissionComplete = false;
     int simStepsPerFrame = 1;       // automation only
+    bool mute = false;              // no audio device (automation is always muted)
+    bool audioTest = false;         // play each effect once and exit
 
     // Automation and diagnostics
     long long smokeFrames = -1;  // >= 0: render this many frames then exit

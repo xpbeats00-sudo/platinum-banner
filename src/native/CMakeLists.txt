@@ -6,7 +6,7 @@ add_executable(platinum_banner
     world_view.cpp
     game_app.cpp)
 target_link_libraries(platinum_banner PRIVATE
-    pb_options pb_engine pb_assets pb_persistence pb_gameplay pb_platform pb_renderer)
+    pb_options pb_engine pb_assets pb_persistence pb_gameplay pb_platform pb_renderer pb_audio)
 
 # Ship the data folder next to the executable (placeholder content only).
 add_custom_command(TARGET platinum_banner POST_BUILD
