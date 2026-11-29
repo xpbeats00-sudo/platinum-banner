@@ -1,0 +1,8 @@
+# pb_assets: read-only inspection of Tiger package files. Never writes to or
+# modifies package data.
+add_library(pb_assets STATIC
+    src/package_header.cpp
+    src/package.cpp
+    src/package_catalog.cpp)
+target_include_directories(pb_assets PUBLIC include)
+target_link_libraries(pb_assets PUBLIC pb_engine PRIVATE pb_options)

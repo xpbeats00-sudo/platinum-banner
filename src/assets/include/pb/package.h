@@ -1,0 +1,111 @@
+// Platinum Banner - one opened Tiger package: header + entry/block tables.
+// Read-only. Layout provenance: see pb/package_header.h.
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "pb/package_header.h"
+
+namespace pb::assets {
+
+// 16-byte entry record. `loc` is a packed u64:
+//   bits  0..13 block index, bits 14..27 offset in block in 16-byte units,
+//   bits 28..57 size in bytes.
+struct PackageEntry {
+    std::uint32_t classTag = 0;   // tag of this entry's class/type
+    std::uint32_t unknown04 = 0;  // [U] flags/kind
+    std::uint32_t blockIndex = 0;
+    std::uint32_t offsetInBlock = 0;  // bytes (already multiplied by 16)
+    std::uint32_t size = 0;           // 0 = this package does not supply the entry
+};
+
+// 32-byte block record.
+struct PackageBlock {
+    std::uint32_t fileOffset = 0;  // inside the OWNING generation's file
+    std::uint32_t storedSize = 0;
+    std::uint16_t generation = 0;  // which patch layer physically holds the bytes
+    std::uint16_t flags = 0;       // bit 0 = Oodle-compressed
+    Sha1Digest sha1{};             // of the STORED bytes
+
+    bool compressed() const { return (flags & 1) != 0; }
+};
+
+inline constexpr std::uint32_t kLogicalBlockSize = 0x40000;
+
+// Tag <-> (package id, entry index), per the documented encoding.
+constexpr std::uint32_t makeTag(std::uint16_t packageId, std::uint32_t entryIndex) {
+    return 0x80000000u | (((static_cast<std::uint32_t>(packageId) + 0x400u) & 0x3FFFu) << 13) |
+           (entryIndex & 0x1FFFu);
+}
+constexpr std::uint16_t tagPackageId(std::uint32_t tag) {
+    return static_cast<std::uint16_t>(((tag >> 13) & 0x3FFFu) - 0x400u);
+}
+constexpr std::uint32_t tagEntryIndex(std::uint32_t tag) { return tag & 0x1FFFu; }
+
+enum class ReadStatus {
+    Ok,
+    NoData,              // entry size is 0 in this package
+    OutOfRange,          // bad entry/block index or truncated file
+    CompressedBlock,     // needs Oodle 1.x (LZH/LZNIB) - no decoder available
+    GenerationMissing,   // the file holding the block's generation was not found
+    HashMismatch,        // stored block bytes do not match the block SHA-1
+    IoError,
+};
+const char* toString(ReadStatus s);
+
+struct TableVerification {
+    bool sizeFieldMatches = false;
+    bool layoutMatches = false;  // table offsets follow the documented arithmetic
+    bool entryTableHash = false;
+    bool blockTableHash = false;
+    bool symbolTableHash = false;  // true when the table is absent
+    bool ok() const {
+        return sizeFieldMatches && layoutMatches && entryTableHash && blockTableHash &&
+               symbolTableHash;
+    }
+};
+
+class Package {
+public:
+    // Maps a generation number to the file that holds it (same package id and
+    // language). Return an empty path if unknown.
+    using GenerationResolver = std::function<std::filesystem::path(std::uint16_t generation)>;
+
+    // Returns false and fills `error` on failure. The file is never modified.
+    bool open(const std::filesystem::path& path, std::string& error);
+
+    const std::filesystem::path& path() const { return path_; }
+    const PackageHeader& header() const { return header_; }
+    const std::vector<PackageEntry>& entries() const { return entries_; }
+    const std::vector<PackageBlock>& blocks() const { return blocks_; }
+    const TableVerification& verification() const { return verification_; }
+
+    // Reads the stored (possibly compressed) bytes of one block and checks
+    // them against the block SHA-1. Blocks owned by another generation are
+    // read through `resolver`.
+    ReadStatus readStoredBlock(std::uint32_t blockIndex, std::vector<std::byte>& out,
+                               const GenerationResolver& resolver = {}) const;
+
+    // Reads an entry's bytes. Succeeds only when every block it spans is
+    // stored uncompressed.
+    ReadStatus readEntry(std::uint32_t entryIndex, std::vector<std::byte>& out,
+                         const GenerationResolver& resolver = {}) const;
+
+    // Cheap pre-check using the tables only: would readEntry need Oodle?
+    // (True when the entry's first block is compressed; later blocks are
+    // discovered while reading.)
+    bool entryStartsCompressed(std::uint32_t entryIndex) const;
+
+private:
+    std::filesystem::path path_;
+    PackageHeader header_;
+    std::vector<PackageEntry> entries_;
+    std::vector<PackageBlock> blocks_;
+    TableVerification verification_;
+};
+
+}  // namespace pb::assets
