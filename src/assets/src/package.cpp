@@ -33,10 +33,11 @@ const char* toString(ReadStatus s) {
         case ReadStatus::Ok: return "ok";
         case ReadStatus::NoData: return "no data in this package";
         case ReadStatus::OutOfRange: return "index or offset out of range";
-        case ReadStatus::CompressedBlock: return "compressed block (Oodle 1.x decoder unavailable)";
+        case ReadStatus::CompressedBlock: return "compressed block and no decompressor supplied";
         case ReadStatus::GenerationMissing: return "owning generation file not found";
         case ReadStatus::HashMismatch: return "block SHA-1 mismatch";
         case ReadStatus::IoError: return "I/O error";
+        case ReadStatus::DecompressFailed: return "decompressor rejected the block";
     }
     return "?";
 }
@@ -85,6 +86,7 @@ bool Package::open(const std::filesystem::path& path, std::string& error) {
     entries_.clear();
     blocks_.clear();
     namedTags_.clear();
+    blockDataEnd_.clear();
     verification_ = {};
 
     std::error_code ec;
@@ -165,6 +167,20 @@ bool Package::open(const std::filesystem::path& path, std::string& error) {
         }
     }
 
+    // Furthest entry end inside each block, for decodedBlockSize().
+    blockDataEnd_.assign(blocks_.size(), 0);
+    for (const PackageEntry& en : entries_) {
+        if (en.size == 0) continue;
+        const std::uint64_t startPos = std::uint64_t{en.blockIndex} * kLogicalBlockSize + en.offsetInBlock;
+        const std::uint64_t endPos = startPos + en.size;
+        const std::uint64_t lastBlock = (endPos - 1) / kLogicalBlockSize;
+        for (std::uint64_t bi = en.blockIndex; bi <= lastBlock && bi < blocks_.size(); ++bi) {
+            const std::uint64_t within = endPos - bi * kLogicalBlockSize;
+            const auto clamped = static_cast<std::uint32_t>(within < kLogicalBlockSize ? within : kLogicalBlockSize);
+            if (clamped > blockDataEnd_[bi]) blockDataEnd_[bi] = clamped;
+        }
+    }
+
     // Symbol table: only its integrity is checked; records are not decoded.
     if (header_.symbols.count == 0) {
         verification_.symbolTableHash = true;
@@ -213,23 +229,61 @@ bool Package::entryStartsCompressed(std::uint32_t entryIndex) const {
     return e.size != 0 && e.blockIndex < blocks_.size() && blocks_[e.blockIndex].compressed();
 }
 
+std::uint32_t Package::decodedBlockSize(std::uint32_t blockIndex) const {
+    if (blockIndex >= blockDataEnd_.size() || blockDataEnd_[blockIndex] == 0) return kLogicalBlockSize;
+    const std::uint32_t end = blockDataEnd_[blockIndex];
+    const std::uint32_t rounded = (end + kDecodedSizeQuantum - 1) / kDecodedSizeQuantum * kDecodedSizeQuantum;
+    return rounded < kLogicalBlockSize ? rounded : kLogicalBlockSize;
+}
+
+ReadStatus Package::readDecodedBlock(std::uint32_t blockIndex, std::vector<std::byte>& out,
+                                     const GenerationResolver& resolver,
+                                     BlockDecompressor* decompressor) const {
+    out.clear();
+    if (blockIndex >= blocks_.size()) return ReadStatus::OutOfRange;
+    if (blocks_[blockIndex].compressed() && !decompressor) return ReadStatus::CompressedBlock;
+    std::vector<std::byte> stored;
+    const ReadStatus st = readStoredBlock(blockIndex, stored, resolver);
+    if (st != ReadStatus::Ok) return st;
+    if (!blocks_[blockIndex].compressed()) {
+        out = std::move(stored);
+        return ReadStatus::Ok;
+    }
+    const std::uint32_t size = decodedBlockSize(blockIndex);
+    out.resize(size);
+    if (decompressor->decompress(stored, out)) return ReadStatus::Ok;
+    if (size != kLogicalBlockSize) {
+        // The sizing rule is upstream's; fall back to a full block in case it
+        // does not hold for some block.
+        out.assign(kLogicalBlockSize, std::byte{0});
+        if (decompressor->decompress(stored, out)) return ReadStatus::Ok;
+    }
+    out.clear();
+    return ReadStatus::DecompressFailed;
+}
+
 ReadStatus Package::readEntry(std::uint32_t entryIndex, std::vector<std::byte>& out,
-                              const GenerationResolver& resolver) const {
+                              const GenerationResolver& resolver,
+                              BlockDecompressor* decompressor) const {
     out.clear();
     if (entryIndex >= entries_.size()) return ReadStatus::OutOfRange;
     const PackageEntry& e = entries_[entryIndex];
     if (e.size == 0) return ReadStatus::NoData;
 
     // Concatenate consecutive blocks until offset + size bytes are available.
+    // Entries address blocks in logical kLogicalBlockSize units, so a decoded
+    // block shorter than that is padded before the next one is appended.
     const std::uint64_t needed = std::uint64_t{e.offsetInBlock} + e.size;
     std::vector<std::byte> plain;
     std::vector<std::byte> block;
     for (std::uint32_t bi = e.blockIndex; plain.size() < needed; ++bi) {
         if (bi >= blocks_.size()) return ReadStatus::OutOfRange;
-        if (blocks_[bi].compressed()) return ReadStatus::CompressedBlock;
-        const ReadStatus st = readStoredBlock(bi, block, resolver);
+        const ReadStatus st = readDecodedBlock(bi, block, resolver, decompressor);
         if (st != ReadStatus::Ok) return st;
         if (block.empty()) return ReadStatus::OutOfRange;
+        if (blocks_[bi].compressed() && block.size() < kLogicalBlockSize) {
+            block.resize(kLogicalBlockSize, std::byte{0});
+        }
         plain.insert(plain.end(), block.begin(), block.end());
     }
     out.assign(plain.begin() + e.offsetInBlock, plain.begin() + static_cast<std::ptrdiff_t>(needed));

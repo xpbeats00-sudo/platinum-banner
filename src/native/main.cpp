@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,7 +20,9 @@
 #include "pb/camera.h"
 #include "pb/clock.h"
 #include "pb/image.h"
+#include "pb/asset_reports.h"
 #include "pb/log.h"
+#include "pb/oodle_runtime.h"
 #include "pb/package.h"
 #include "pb/package_catalog.h"
 #include "pb/renderer.h"
@@ -45,6 +48,10 @@ struct Options {
     std::filesystem::path packageInfo;  // optional: describe one package and exit
     long long extractEntry = -1;        // with --package-info: entry index to extract
     std::filesystem::path extractOut;   // destination for --extract-entry
+    std::filesystem::path oodleDll;     // optional user-supplied decompression runtime
+    std::filesystem::path catalogOut;   // with --packages: entry catalog CSV
+    std::filesystem::path audioReport;  // with --packages: Wwise stream metadata CSV
+    long long maxPackages = 0;          // limit for --audio-report (0 = all)
     bool verbose = false;
     bool help = false;
 };
@@ -67,6 +74,11 @@ void printUsage() {
         "                           one package and exit (add --packages DIR so\n"
         "                           blocks stored in older patch layers resolve)\n"
         "  --extract-entry N --out FILE   with --package-info: write entry N's bytes\n"
+        "  --catalog-out FILE.csv   with --packages: one row per entry (newest patch layers)\n"
+        "  --audio-report FILE.csv  with --packages: RIFF/WAVE metadata of audio streams\n"
+        "  --max-packages N         limit --audio-report to N packages with audio\n"
+        "  --oodle DLL              optional decompression runtime YOU supply (never bundled);\n"
+        "                           without it compressed blocks stay unreadable\n"
         "Controls: click to capture mouse, WASD move, Space/Ctrl up/down, Shift fast,\n"
         "          Esc releases the mouse, Esc again quits. Xbox pad: sticks + triggers.\n";
 }
@@ -95,6 +107,10 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--package-info") { const char* v = next("--package-info"); if (!v) return false; o.packageInfo = v; }
         else if (a == "--extract-entry") { const char* v = next("--extract-entry"); if (!v) return false; o.extractEntry = std::atoll(v); }
         else if (a == "--out") { const char* v = next("--out"); if (!v) return false; o.extractOut = v; }
+        else if (a == "--oodle") { const char* v = next("--oodle"); if (!v) return false; o.oodleDll = v; }
+        else if (a == "--catalog-out") { const char* v = next("--catalog-out"); if (!v) return false; o.catalogOut = v; }
+        else if (a == "--audio-report") { const char* v = next("--audio-report"); if (!v) return false; o.audioReport = v; }
+        else if (a == "--max-packages") { const char* v = next("--max-packages"); if (!v) return false; o.maxPackages = std::atoll(v); }
         else if (a == "--packages") { const char* v = next("--packages"); if (!v) return false; o.packagesDir = v; }
         else {
             std::cerr << "unknown argument: " << a << "\n";
@@ -108,10 +124,52 @@ bool parseArgs(int argc, char** argv, Options& o) {
     return true;
 }
 
+std::unique_ptr<pb::assets::BlockDecompressor> loadDecompressor(const Options& opt, bool& failed) {
+    failed = false;
+    if (opt.oodleDll.empty()) return nullptr;
+    std::string err;
+    auto dec = pb::assets::loadOodleRuntime(opt.oodleDll, err);
+    if (!dec) {
+        std::cerr << "cannot use --oodle: " << err << "\n";
+        failed = true;
+    }
+    return dec;
+}
+
 int runPackageSummary(const Options& opt) {
-    const pb::assets::PackageCatalog catalog = pb::assets::PackageCatalog::scan(opt.packagesDir);
+    namespace as = pb::assets;
+    const as::PackageCatalog catalog = as::PackageCatalog::scan(opt.packagesDir);
     std::cout << catalog.summary();
-    return catalog.packages().empty() ? 2 : 0;
+    if (catalog.packages().empty()) return 2;
+    bool decFailed = false;
+    auto decompressor = loadDecompressor(opt, decFailed);
+    if (decFailed) return 2;
+
+    if (!opt.catalogOut.empty()) {
+        std::ofstream csv(opt.catalogOut, std::ios::trunc);
+        if (!csv) {
+            std::cerr << "cannot write " << opt.catalogOut.string() << "\n";
+            return 3;
+        }
+        const auto s = as::exportEntryCatalog(catalog, csv);
+        std::cout << std::format("catalog: {} packages (newest patch layer of each chain), {} entries, "
+                                 "{} with data, {} starting in a compressed block, {} packages failed -> {}\n",
+                                 s.packages, s.entries, s.entriesWithData, s.entriesStartCompressed,
+                                 s.packagesFailed, opt.catalogOut.string());
+        if (s.packagesFailed) return 1;
+    }
+    if (!opt.audioReport.empty()) {
+        std::ofstream csv(opt.audioReport, std::ios::trunc);
+        if (!csv) {
+            std::cerr << "cannot write " << opt.audioReport.string() << "\n";
+            return 3;
+        }
+        const auto s = as::exportAudioReport(catalog, csv, static_cast<std::size_t>(opt.maxPackages),
+                                             decompressor.get());
+        std::cout << as::summarize(s) << "audio report -> " << opt.audioReport.string() << "\n";
+        if (s.otherFailures) return 1;
+    }
+    return 0;
 }
 
 int runPackageInfo(const Options& opt) {
@@ -189,8 +247,12 @@ int runPackageInfo(const Options& opt) {
         catalog = as::PackageCatalog::scan(opt.packagesDir);
         resolver = catalog.resolverFor(h);
     }
+    bool decFailed = false;
+    auto decompressor = loadDecompressor(opt, decFailed);
+    if (decFailed) return 2;
     std::vector<std::byte> data;
-    const as::ReadStatus st = pkg.readEntry(static_cast<std::uint32_t>(opt.extractEntry), data, resolver);
+    const as::ReadStatus st = pkg.readEntry(static_cast<std::uint32_t>(opt.extractEntry), data, resolver,
+                                            decompressor.get());
     if (st != as::ReadStatus::Ok) {
         std::cerr << "cannot read entry " << opt.extractEntry << ": " << as::toString(st) << "\n";
         return 3;

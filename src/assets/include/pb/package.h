@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -73,14 +74,30 @@ constexpr std::uint16_t tagPackageId(std::uint32_t tag) {
 }
 constexpr std::uint32_t tagEntryIndex(std::uint32_t tag) { return tag & 0x1FFFu; }
 
+// Decoded size granularity for a partially used compressed block (see
+// Package::decodedBlockSize).
+inline constexpr std::uint32_t kDecodedSizeQuantum = 0x4000;
+
 enum class ReadStatus {
     Ok,
     NoData,              // entry size is 0 in this package
     OutOfRange,          // bad entry/block index or truncated file
-    CompressedBlock,     // needs Oodle 1.x (LZH/LZNIB) - no decoder available
+    CompressedBlock,     // compressed and no decompressor was supplied
     GenerationMissing,   // the file holding the block's generation was not found
     HashMismatch,        // stored block bytes do not match the block SHA-1
     IoError,
+    DecompressFailed,    // a decompressor was supplied but rejected the block
+};
+
+// Decoder for compressed blocks. The package reader never implements a codec
+// itself; a backend is injected (see pb/oodle_runtime.h for the optional
+// user-supplied runtime, and the tests for a synthetic one).
+class BlockDecompressor {
+public:
+    virtual ~BlockDecompressor() = default;
+    // Decode `stored` into exactly out.size() bytes; return false on failure.
+    virtual bool decompress(std::span<const std::byte> stored, std::span<std::byte> out) = 0;
+    virtual std::string name() const = 0;
 };
 const char* toString(ReadStatus s);
 
@@ -118,10 +135,26 @@ public:
     ReadStatus readStoredBlock(std::uint32_t blockIndex, std::vector<std::byte>& out,
                                const GenerationResolver& resolver = {}) const;
 
-    // Reads an entry's bytes. Succeeds only when every block it spans is
-    // stored uncompressed.
+    // Reads a block and returns its decoded bytes: the stored bytes when the
+    // block is uncompressed, otherwise the output of `decompressor` (exactly
+    // decodedBlockSize() bytes, retried at the full logical block size if the
+    // backend rejects the computed size).
+    ReadStatus readDecodedBlock(std::uint32_t blockIndex, std::vector<std::byte>& out,
+                                const GenerationResolver& resolver = {},
+                                BlockDecompressor* decompressor = nullptr) const;
+
+    // Reads an entry's bytes. Without a decompressor this succeeds only when
+    // every block it spans is stored uncompressed.
     ReadStatus readEntry(std::uint32_t entryIndex, std::vector<std::byte>& out,
-                         const GenerationResolver& resolver = {}) const;
+                         const GenerationResolver& resolver = {},
+                         BlockDecompressor* decompressor = nullptr) const;
+
+    // Size a compressed block decodes to: the furthest end of any entry data
+    // inside it, rounded up to kDecodedSizeQuantum, at most kLogicalBlockSize.
+    // Rule as documented by D1 Reimagined (scripts/d1_pkg.py, citing
+    // lizardpeter/destiny-1); independently implemented here. Blocks no entry
+    // touches report kLogicalBlockSize.
+    std::uint32_t decodedBlockSize(std::uint32_t blockIndex) const;
 
     // Cheap pre-check using the tables only: would readEntry need Oodle?
     // (True when the entry's first block is compressed; later blocks are
@@ -134,6 +167,7 @@ private:
     std::vector<PackageEntry> entries_;
     std::vector<PackageBlock> blocks_;
     std::vector<NamedTag> namedTags_;
+    std::vector<std::uint32_t> blockDataEnd_;  // furthest entry end per block (0 = unused)
     TableVerification verification_;
 };
 
