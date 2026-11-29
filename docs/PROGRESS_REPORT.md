@@ -125,3 +125,15 @@ omits an include path).
 ### Next
 Unblocked items 1-5 in `DEVELOPMENT_ROADMAP.md` (catalog, audio and movie
 inspection, tag census, Oodle loader interface), then renderer textures.
+
+## 2026-11-29 (sprint) — native play mode, asset reports, audio
+
+Full details: `SEVEN_HOUR_ENGINEERING_REPORT.md`; log: `OVERNIGHT_PROGRESS.md`.
+
+* Native executable plays a placeholder level with original gameplay
+  systems; the real executable completes its mission under the scripted
+  driver (`autoplay_mission_hardware`).
+* 166,669/166,669 audio stream entries in the supplied packages' current
+  patch layers verified as RIFF/WAVE; 1,680,359-entry catalogue exported.
+* 8/8 ctest suites, 67 unit tests, RelWithDebInfo and Debug.
+* Blockers unchanged: Oodle decoder; executable and system modules.

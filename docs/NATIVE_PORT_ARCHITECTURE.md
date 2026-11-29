@@ -1,6 +1,6 @@
 # Native Port Architecture
 
-Status date: 2026-11-29. This describes what exists in `src/` today and the
+Status date: 2026-11-29 (updated at end of sprint, `b2b4506`). This describes what exists in `src/` today and the
 intended shape of what does not exist yet. Sections are marked
 **IMPLEMENTED**, **PARTIAL** or **PLANNED** — nothing marked PLANNED has code.
 
@@ -23,42 +23,47 @@ intended shape of what does not exist yet. Sections are marked
 ## Module map
 
 ```
-            +-------------------+
-            |  platinum_banner  |  src/native   (exe: lifecycle, CLI, test scene)
-            +---------+---------+
-        +-------------+--------------+---------------+
-        v             v              v               v
-  pb_platform    pb_renderer     pb_assets      (gameplay, PLANNED)
-  src/platform   src/renderer    src/assets     src/gameplay
-  Win32, input   D3D12 backend   Tiger pkg read
-        +-------------+--------------+
-                      v
-                  pb_engine      src/engine  (pure C++: log, math, camera,
-                                              input model, clock, image)
+                         platinum_banner.exe  (src/native)
+     options | package_commands | app_paths | game_app (play loop) | world_view
+        |            |                             |                    |
+        |        pb_assets  <---------------------+-- pb_gameplay ------+
+        |     (Tiger packages,                    |   (collision, controller,
+        |      catalog, RIFF,                     |    combat, AI, navigation,
+        |      optional Oodle loader)             |    missions, levels, world,
+        |                                         |    autopilot)
+        |                                         |        |
+   pb_platform      pb_renderer      pb_audio     |   pb_persistence
+   (Win32, raw      (D3D12)          (XAudio2) +  |   (checksummed saves)
+    input, XInput,                   pb_audio_synth
+    fullscreen)                                   |
+        \               |               |         |
+         +---------------+---------------+---------+--> pb_engine
+                (log, math, camera, input model, actions/bindings,
+                 config, files, clock, SHA-1, images, procedural)
 ```
 
-| # | System (from the brief) | Location | State |
+| # | System | Location | State (end of sprint) |
 |---|---|---|---|
-| 1 | Platform abstraction | `src/platform` (`pb::platform::Window`) | IMPLEMENTED (Win32) |
-| 2 | Application lifecycle | `src/native/main.cpp` | IMPLEMENTED (init, loop, resize, minimise, shutdown, exit codes) |
-| 3 | Rendering backend | `src/renderer` (`pb::render::Renderer`) | PARTIAL: D3D12 device/swap chain/depth, one lit opaque pipeline, static meshes, frame capture. No textures, materials or default-heap uploads yet |
-| 4 | Resource management | — | PLANNED |
-| 5 | Asset loading | `src/assets` | PARTIAL: package header + directory catalog only |
+| 1 | Platform abstraction | `src/platform` | IMPLEMENTED: window, raw mouse, keyboard, XInput, borderless fullscreen |
+| 2 | Application lifecycle | `src/native` | IMPLEMENTED: CLI modes, settings, pause on focus loss, exit codes |
+| 3 | Rendering backend | `src/renderer` | IMPLEMENTED: D3D12, textures + mips, world-space mapping, capture |
+| 4 | Resource management | `src/renderer`, `src/assets` | PARTIAL: handle-based GPU resources; no streaming/eviction |
+| 5 | Asset loading | `src/assets` | PARTIAL: containers, entries, classes, tags, RIFF metadata; compressed data blocked |
 | 6 | World streaming | — | PLANNED |
-| 7 | Scene management | `src/native/scene.*` | PARTIAL: hard-coded test scene producing a draw list |
-| 8 | Character movement | — | PLANNED (fly camera only) |
-| 9 | Camera system | `pb/camera.h` | IMPLEMENTED (free-fly debug camera) |
+| 7 | Scene management | `pb_gameplay` `GameWorld` | IMPLEMENTED (one level at a time) |
+| 8 | Character movement | `pb/character.h` | IMPLEMENTED |
+| 9 | Camera | `pb/camera.h`, `world_view` | IMPLEMENTED: first/third person, interpolation |
 | 10 | Animation | — | PLANNED |
-| 11 | Physics and collision | — | PLANNED |
-| 12 | Weapon framework | — | PLANNED |
-| 13 | AI framework | — | PLANNED |
-| 14 | Mission framework | — | PLANNED |
-| 15 | Inventory | — | PLANNED |
-| 16 | User interface | — | PLANNED |
-| 17 | Audio | — | PLANNED |
-| 18 | Local persistence | `src/persistence` (empty) | PLANNED |
-| 19 | Input management | `pb/input.h` + Win32 raw input + XInput | IMPLEMENTED |
-| 20 | Diagnostics | `pb/log.h`, `--smoke-frames`, `--screenshot`, `--packages` | IMPLEMENTED (logging, automation hooks) |
+| 11 | Physics and collision | `pb/collision.h` | IMPLEMENTED (boxes) |
+| 12 | Weapon framework | `pb/combat.h` | IMPLEMENTED (hitscan) |
+| 13 | AI framework | `pb/ai.h`, `pb/navigation.h` | IMPLEMENTED (enemies do not path yet) |
+| 14 | Mission framework | `pb/mission.h` | IMPLEMENTED |
+| 15 | Inventory | `Loadout` | PARTIAL (weapons only) |
+| 16 | User interface | — | PLANNED (title-bar HUD) |
+| 17 | Audio | `src/audio` | IMPLEMENTED (procedural effects) |
+| 18 | Local persistence | `src/persistence`, `pb/config.h` | IMPLEMENTED |
+| 19 | Input management | `pb/input.h`, `pb/actions.h` | IMPLEMENTED (rebindable) |
+| 20 | Diagnostics | log, smoke/autoplay/audio tests, capture | IMPLEMENTED |
 
 ## Conventions
 
