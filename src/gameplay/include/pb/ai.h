@@ -12,6 +12,7 @@
 #include "pb/collision.h"
 #include "pb/combat.h"
 #include "pb/config.h"
+#include "pb/navigation.h"
 
 namespace pb::game {
 
@@ -25,6 +26,7 @@ struct EnemyDef {
     float attackDamage = 6;
     float attackInterval = 1.2f;
     float searchSeconds = 4.0f;  // keep moving to the last seen point this long
+    float jumpSpeed = 6.2f;      // used to climb ledges on a navigation path
     Vec3 halfExtents{0.4f, 0.4f, 0.9f};
     std::string tag = "enemy";   // used by mission objectives
 };
@@ -45,6 +47,14 @@ struct Enemy {
     float searchRemaining = 0;
     Vec3 lastSeenTarget;
     bool grounded = false;
+    Vec3 previousPosition;  // position before the last update (render interpolation)
+
+    // Navigation state (used when a NavGrid is supplied).
+    std::vector<Vec3> path;
+    std::size_t pathIndex = 0;
+    Vec3 pathGoal;
+    float repathTimer = 0;
+    float stuckTime = 0;
 
     Aabb bounds() const {
         return {{position.x - def.halfExtents.x, position.y - def.halfExtents.y, position.z},
@@ -62,7 +72,11 @@ struct AiTarget {
 };
 
 // Advances one enemy. Returns the damage it dealt to the target this step.
-float updateEnemy(Enemy& e, float dt, const AiTarget& target, const StaticWorld& world, float gravity = 19.6f);
+// With a valid `nav`, an enemy that is chasing or searching follows an A*
+// path to its goal (replanned periodically or when the goal moves) and jumps
+// up ledges on the way; without one it walks straight at the goal.
+float updateEnemy(Enemy& e, float dt, const AiTarget& target, const StaticWorld& world, float gravity = 19.6f,
+                  const NavGrid* nav = nullptr);
 
 // Index of the nearest candidate within `range` that `from` can see, or -1.
 int selectTarget(Vec3 from, std::span<const AiTarget> candidates, float range, const StaticWorld& world);

@@ -362,6 +362,8 @@ int runGame(const Options& opt) {
             // direction comes straight from input at frame rate.
             const float alpha = automated ? 1.0f : static_cast<float>(clock.alpha());
             const Vec3 eye = lerp(eyePrev, eyeCurr, alpha);
+            view.alpha = alpha;
+            view.playerShift = eye - world.player().eyePosition();
             const Camera cam = makeCamera(world, view, radians(settings.fovDegrees), eye,
                                           playerControls ? yaw : world.yaw(), playerControls ? pitch : world.pitch());
             listener = cam.position;

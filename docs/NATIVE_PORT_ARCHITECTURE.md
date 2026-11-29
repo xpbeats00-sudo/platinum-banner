@@ -56,7 +56,7 @@ intended shape of what does not exist yet. Sections are marked
 | 10 | Animation | — | PLANNED |
 | 11 | Physics and collision | `pb/collision.h` | IMPLEMENTED (boxes) |
 | 12 | Weapon framework | `pb/combat.h` | IMPLEMENTED (hitscan) |
-| 13 | AI framework | `pb/ai.h`, `pb/navigation.h` | IMPLEMENTED (enemies do not path yet) |
+| 13 | AI framework | `pb/ai.h`, `pb/navigation.h` | IMPLEMENTED (enemies follow A* paths, jump ledges, replan when stuck) |
 | 14 | Mission framework | `pb/mission.h` | IMPLEMENTED |
 | 15 | Inventory | `Loadout` | PARTIAL (weapons only) |
 | 16 | User interface | — | PLANNED (title-bar HUD) |

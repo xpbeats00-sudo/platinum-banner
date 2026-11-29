@@ -46,8 +46,8 @@ original game's behaviour is restored".
 | Character movement (walk, sprint, crouch, jump, gravity, collision) | runs in client | **VERIFIED** (framework) | 4 controller tests, collision tests | animation |
 | Camera (first/third person, collision-aware boom, interpolation) | runs in client | IMPLEMENTED | captured frames | test for boom clamp |
 | Weapons (hitscan, spread, fire rate, magazine, reload, switching) | runs in client | **VERIFIED** (framework) | 5 weapon/loadout tests | projectiles, ammo pickups |
-| Enemy behaviour (idle/chase/search/attack, line of sight, target selection) | runs in client | **VERIFIED** (framework) | 2 AI tests | navigation for enemies, squads |
-| Navigation (walkable grid, ledges, A*) | n/a | **VERIFIED** | navgrid test; autopilot | enemies do not use it yet |
+| Enemy behaviour (idle/chase/search/attack, line of sight, target selection) | runs in client | **VERIFIED** (framework) | 3 AI tests | squads, cover |
+| Navigation (walkable grid, ledges, A*) | n/a | **VERIFIED** | navgrid test; enemy path test; autopilot | dynamic obstacles |
 | Mission loading / progression (reach, defeat, interact) | A Guardian Rises verified in halves | **VERIFIED** (framework) | mission test; `autoplay_mission_hardware` completes the placeholder mission in the real executable | real mission data is server-side; not recoverable natively |
 | Inventory / equipment | partial (server-applied) | PARTIALLY FUNCTIONAL | loadout of 3 weapons, saved ammo | items, equipment slots |
 | Local persistence (saves, settings) | server stores | **VERIFIED** | save round-trip, tamper and world-restore tests; settings round-trip | multiple slots, UI |

@@ -150,9 +150,9 @@ Blockers:
    but not decodable without a codec implementation or library.
 
 Known issues:
-* Enemies do not use the navigation grid; they walk straight at their last
-  sighting and can stall on cover.
-* Enemies are not interpolated between simulation steps (camera is).
+* ~~Enemies do not use the navigation grid~~ and ~~enemies are not
+  interpolated~~ — fixed after the sprint (see `OVERNIGHT_PROGRESS.md`,
+  milestone 6).
 * HUD is the window title; no in-game text.
 * Viewmodel can clip into walls at very close range.
 * Only one level and one save slot per mission.

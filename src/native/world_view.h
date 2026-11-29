@@ -23,6 +23,9 @@ struct ViewState {
     bool thirdPerson = false;
     float recoil = 0;        // decays toward 0; kicks the viewmodel back
     float damageFlash = 0;   // decays toward 0; tints the sky
+    // Render interpolation between the last two simulation steps.
+    float alpha = 1.0f;      // 0 = previous step, 1 = current step
+    Vec3 playerShift;        // interpolated eye minus current eye
 };
 
 // Camera for the current player view (first or third person). Third person

@@ -99,19 +99,22 @@ void buildDrawList(const game::GameWorld& world, const ViewResources& r, const V
     // Enemies: body plus a visor showing where they face.
     for (const game::Enemy& e : world.enemies()) {
         if (!e.health.alive()) continue;
-        const game::Aabb b = e.bounds();
+        const Vec3 shift = lerp(e.previousPosition, e.position, view.alpha) - e.position;
+        const game::Aabb b{e.bounds().min + shift, e.bounds().max + shift};
         const float hp = e.health.max > 0 ? e.health.current / e.health.max : 0;
         out.push_back(boxItem(r, b, enemyColor(e.state) * (0.55f + 0.45f * hp)));
         const Vec3 he = e.def.halfExtents;
-        const Vec3 visor = e.eyePosition() + Vec3{std::cos(e.yaw), std::sin(e.yaw), 0} * he.x;
+        const Vec3 visor = e.eyePosition() + shift + Vec3{std::cos(e.yaw), std::sin(e.yaw), 0} * he.x;
         out.push_back(orientedBox(r, visor, e.yaw, 0, {0.12f, he.y * 1.4f, 0.12f}, {0.95f, 0.85f, 0.3f}));
     }
 
     const bool alive = world.playerHealth().alive();
     // Player body (third person only).
     if (view.thirdPerson && alive) {
-        out.push_back(boxItem(r, world.player().bounds(), {0.25f, 0.45f, 0.85f}));
-        const Vec3 visor = world.player().eyePosition() + Vec3{std::cos(world.yaw()), std::sin(world.yaw()), 0} * 0.36f;
+        const game::Aabb body{world.player().bounds().min + view.playerShift,
+                              world.player().bounds().max + view.playerShift};
+        out.push_back(boxItem(r, body, {0.25f, 0.45f, 0.85f}));
+        const Vec3 visor = world.player().eyePosition() + view.playerShift + Vec3{std::cos(world.yaw()), std::sin(world.yaw()), 0} * 0.36f;
         out.push_back(orientedBox(r, visor, world.yaw(), 0, {0.1f, 0.5f, 0.1f}, {0.8f, 0.9f, 1.0f}));
     }
 

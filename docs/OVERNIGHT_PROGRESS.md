@@ -14,6 +14,7 @@ tested before it was committed. Resume point: `b2b4506`, branch
 | 3 | Navigation grid, autopilot driver, cumulative kill objectives | `b550ec7` | 66 unit | autopilot clears the bundled arena headless |
 | 4 | Native play mode in the executable | `fb216d6` | 7/7 ctest (RelWithDebInfo and Debug) | real executable completes the mission under autoplay |
 | 5 | XAudio2 audio with procedural effects; render interpolation | `b2b4506` | 8/8 ctest, 67 unit | audio output path verified on device |
+| 6 | Enemies follow the navigation grid (A*, ledge jumps, stuck replanning); enemies and third-person body interpolated | (this commit) | 8/8 ctest (RelWithDebInfo and Debug), 68 unit | enemy reaches a target behind a wall and on a raised platform; autoplay mission 16.0 s, 5 kills, 0 deaths |
 
 ## Bugs found and fixed during the sprint
 
@@ -31,7 +32,9 @@ tested before it was committed. Resume point: `b2b4506`, branch
 ## Current blockers (unchanged by the sprint)
 
 * Game executable, `param.sfo`, console system modules: not acquired.
-* Oodle decoder: not available; 73.2% of package blocks unreadable.
+* Oodle decoder: not available; 73.2% of package blocks unreadable. The user
+  has no runtime DLL, and a search of the standard program folders on this
+  machine found no `oo2core*.dll`.
 
 ## Next task
 

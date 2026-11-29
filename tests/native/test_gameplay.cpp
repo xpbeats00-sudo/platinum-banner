@@ -585,6 +585,41 @@ PB_TEST(autopilot_completes_bundled_test_arena) {
 }
 
 // ---------------------------------------------------------------- navigation
+PB_TEST(ai_follows_navgrid_around_wall_and_up_ledge) {
+    StaticWorld w;
+    w.add({{-10, -10, -1}, {10, 10, 0}});  // floor
+    w.add({{-1, -6, 0}, {1, 6, 3}});       // wall across the middle, gap at |y| > 6
+    w.add({{5, -2, 0}, {9, 2, 0.6f}});     // raised platform (needs a jump)
+    NavGrid g;
+    g.build(w, {{-10, -10, -1}, {10, 10, 3}}, NavSettings{});
+    EnemyDef d;
+    d.moveSpeed = 4;
+    d.searchSeconds = 30;
+    d.attackRange = 0.3f;  // keep moving once the target comes into view
+    const AiTarget hidden{{7, 0, 2.2f}, {7, 0, 0.6f}, true};
+
+    // Without a grid the enemy walks into the wall and stays on the wrong side.
+    Enemy straight = spawnEnemy(d, {-5, 0, 0});
+    straight.state = AiState::Search;
+    straight.searchRemaining = d.searchSeconds;
+    straight.lastSeenTarget = hidden.feet;
+    for (int i = 0; i < 600; ++i) updateEnemy(straight, kDt, hidden, w);
+    PB_CHECK(straight.position.x < 0.0f);
+
+    // With the grid it goes round the wall and jumps onto the platform.
+    Enemy e = spawnEnemy(d, {-5, 0, 0});
+    e.state = AiState::Search;
+    e.searchRemaining = d.searchSeconds;
+    e.lastSeenTarget = hidden.feet;
+    bool reached = false;
+    for (int i = 0; i < 1200 && !reached; ++i) {
+        updateEnemy(e, kDt, hidden, w, 19.6f, &g);
+        reached = lengthXY(e.position - hidden.feet) < 1.0f && e.position.z > 0.5f;
+    }
+    PB_CHECK(reached);
+    PB_CHECK(e.previousPosition.x != 0.0f || e.previousPosition.y != 0.0f);  // tracked for interpolation
+}
+
 PB_TEST(navgrid_paths_around_walls_and_up_steps) {
     StaticWorld w;
     w.add({{-10, -10, -1}, {10, 10, 0}});      // floor

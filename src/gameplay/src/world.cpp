@@ -174,7 +174,7 @@ void GameWorld::step(float dt, const PlayerCommand& cmd) {
 
     const AiTarget target{player_.eyePosition(), player_.position, playerHealth_.alive()};
     for (Enemy& e : enemies_) {
-        const float dmg = updateEnemy(e, dt, target, static_);
+        const float dmg = updateEnemy(e, dt, target, static_, player_.settings.gravity, &nav_);
         if (dmg > 0.0f && playerHealth_.alive()) {
             playerHealth_.apply(dmg);
             emit(GameEvent::Type::PlayerDamaged, e.def.name, e.eyePosition());
@@ -234,7 +234,7 @@ bool GameWorld::applySave(const persist::SaveData& s, std::string& error) {
     if (!loadout_.empty()) loadout_.select(std::clamp(s.activeWeapon, 0, static_cast<int>(loadout_.size()) - 1));
     for (Enemy& e : enemies_) e = spawnEnemy(e.def, e.position);  // reset, then mark defeated
     for (std::size_t i = 0; i < level_.enemies.size() && i < enemies_.size(); ++i) {
-        enemies_[i].position = level_.enemies[i].position;
+        enemies_[i].position = enemies_[i].previousPosition = level_.enemies[i].position;
     }
     for (int idx : s.defeatedEnemies) {
         if (idx >= 0 && static_cast<std::size_t>(idx) < enemies_.size()) {
