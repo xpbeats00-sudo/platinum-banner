@@ -16,7 +16,34 @@ only route today by which the original game actually runs on a PC.
 * Their words: "The complete game is not yet playable." There is no public
   build and no release timetable.
 
-None of that has been reproduced on this machine.
+## Result on this machine (2026-11-29, run `run5`)
+
+**The original client boots to orbit here.** Build `56578.17.04.12.1251.evil` in the fork
+(`73ef311`, built locally) with the three stand-in services as Windows programs, launched by
+`tools\pc-route\Start-D1Game.ps1`. Observed in the emulator log, in order:
+`bootflow:media_check` → `bootload` → `intro_screen_display` → `start` (title) →
+`platform_signin` → `account_signin` (`signon: _success`) → `content_check` →
+`package_registration` → `bap_signin` → `investment_signin` → `prepare_for_orbit` →
+`character:signin` → `character:prologue` → `setup:orbit_loading` → `setup:orbit`.
+A captured frame shows the orbit screen with the served Guardian (level 40, 385 Light) and the
+"Crucible unlocked" notice. Nothing beyond orbit (destinations, missions, the Tower) has been
+tried here yet. This is the emulated original client, not the native runtime.
+
+What it took beyond upstream's documented inputs:
+
+* The game folder needs, beside `eboot.bin` and `sce_sys\`: `sce_module\libc.prx`,
+  `sce_module\libSceFios2.prx` and `sku_config.txt` (all from the owner's dump). Without the
+  libraries the emulator asserts; without `sku_config.txt` the client halts itself ("failed to
+  read sku config for reason (1)").
+* `eboot.elf` for the activity host: made from the unencrypted `eboot.bin` by
+  `tools\self_to_elf.py`; SHA-256 matches upstream's pin.
+* The served manifest: `d1-pkg manifest --allow-overflow`; SHA-256 matches upstream's pin.
+* The loopback adapter and lab network: `tools\pc-route\Install-D1LabNetwork.ps1` (one elevated run).
+* Upstream's launcher hardcodes an old Git `openssl` path and passes certificate paths unquoted;
+  `Start-D1Game.ps1` works around both without modifying the submodule.
+* Two `0xe06d7363` (C++ exception) lines are logged during sign-in; the run continues.
+
+Everything below this section was written before that run and describes the state at the time.
 
 ## What this route needs, and where this machine stands
 
