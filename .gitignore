@@ -1,0 +1,31 @@
+# --- Proprietary game data: never commit ---
+packages.tar.*
+gamedata/
+*.pkg
+*.sfo
+eboot.bin
+*.elf
+*.self
+
+# --- User's original upstream downloads (superseded by third_party/ submodules) ---
+OpenSrcProjects/
+
+# --- Build / tooling outputs ---
+build/
+out/
+.venvs/
+__pycache__/
+*.pyc
+target/
+*.log
+!research/findings/*.log
+
+# --- Local catalog outputs derived from game data (regenerable, may be large) ---
+research/findings/catalog/
+research/findings/packages_tar_extract.log
+research/findings/packages_tar_extract.err
+
+# --- IDE ---
+.vs/
+.vscode/
+CMakeUserPresets.json
