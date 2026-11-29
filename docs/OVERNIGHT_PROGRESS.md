@@ -29,12 +29,30 @@ tested before it was committed. Resume point: `b2b4506`, branch
 | Navigation never connected ledges (clearance check blocked cells beside steps) | navgrid test | ignore geometry below jump height in the clearance check |
 | Viewmodel oversized | captured frame review | smaller, further out |
 
+## User-supplied files (2026-11-29, after the sprint)
+
+The user supplied a local folder (git-ignored, never committed) with:
+
+| File | Check | Result |
+|---|---|---|
+| `eboot.bin` | `tools/validate_executable.py` | **MATCH** — SHA-256 `ebee5df2…7a2a02`, the pinned 01.33 launch image `56578.17.04.12.1251.evil`; PS4 SELF container (not an analysis-ready ELF) |
+| `sce_sys/param.sfo` | parsed | `TITLE_ID=CUSA00219`, `VERSION=01.33`, `CONTENT_ID=UP0002-CUSA00219_00-DESTINYTHEGAME01` |
+| 37 system modules (firmware 11.00) | SHA-256 vs the folder's manifest | 37/37 match; all plain ELF |
+| `oo2core_3_win64.dll` (Oodle 3, two builds) and `oo2core_9_win64.dll` | PE x64, exports `OodleLZ_Decompress` | Oodle 3 tested below |
+
+`pb_tests --gamedata gamedata\packages <oo2core_3 DLL>`: 132 sampled
+packages, 386,264 entries read (13.9 GiB), **340,861 of them through
+compressed blocks, 0 decompression failures**; 2,105/2,105 tables verified.
+The Oodle blocker is lifted for the user's machine. The DLL is never bundled.
+
 ## Current blockers (unchanged by the sprint)
 
-* Game executable, `param.sfo`, console system modules: not acquired.
-* Oodle decoder: not available; 73.2% of package blocks unreadable. The user
-  has no runtime DLL, and a search of the standard program folders on this
-  machine found no `oo2core*.dll`.
+* ~~Game executable, `param.sfo`, console system modules~~ — supplied and
+  verified (above).
+* ~~Oodle decoder~~ — supplied; decodes real blocks (above).
+* Emulator route still needs the user's approval for the machine changes
+  (PowerShell 7, lab address 10.77.0.2, firewall rule) and a decision on
+  upstream's client patch that turns off a signature check.
 
 ## Next task
 

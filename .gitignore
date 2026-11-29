@@ -32,3 +32,10 @@ CMakeUserPresets.json
 
 # --- Project-local toolchains (downloaded, not committed) ---
 .toolchains/
+
+# User-supplied console/game files (personal copy; never commit)
+D1-PS4_*/
+*.sprx
+oo2core*.dll
+param.sfo
+sce_sys/

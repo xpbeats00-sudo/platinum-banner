@@ -7,7 +7,10 @@
 #include <string>
 #include <vector>
 
+#include <memory>
+
 #include "pb/log.h"
+#include "pb/oodle_runtime.h"
 #include "pb/package.h"
 #include "pb/package_catalog.h"
 #include "pb_test.h"
@@ -16,8 +19,18 @@ namespace {
 
 // Checks invariants on real, locally supplied package data. Returns 77
 // (ctest SKIP_RETURN_CODE) when the data is not present.
-int runGamedata(const char* dir) {
+int runGamedata(const char* dir, const char* oodleDll) {
     std::error_code ec;
+    std::unique_ptr<pb::assets::BlockDecompressor> decompressor;
+    if (oodleDll) {
+        std::string err;
+        decompressor = pb::assets::loadOodleRuntime(oodleDll, err);
+        if (!decompressor) {
+            std::printf("FAIL: cannot load decompression runtime: %s\n", err.c_str());
+            return 1;
+        }
+        std::printf("decompression runtime: %s\n", decompressor->name().c_str());
+    }
     if (!std::filesystem::is_directory(dir, ec)) {
         std::printf("SKIP: game data directory not present: %s\n", dir);
         return 77;
@@ -53,7 +66,8 @@ int runGamedata(const char* dir) {
     // Every 16th package additionally has every entry read, which SHA-1
     // checks each stored block through the generation chain.
     std::size_t entries = 0, withData = 0, blocks = 0, compressed = 0, badTables = 0;
-    std::size_t sampled = 0, readOk = 0, needOodle = 0, readOther = 0, riff = 0;
+    std::size_t sampled = 0, readOk = 0, needOodle = 0, readOther = 0, riff = 0, decodedEntries = 0;
+    std::size_t decompressFailed = 0;
     std::uintmax_t readBytes = 0;
     std::size_t namedTags = 0, namedTagsOwnPackage = 0, namedTagsOddNames = 0;
     std::vector<std::byte> data;
@@ -90,9 +104,10 @@ int runGamedata(const char* dir) {
         const auto resolver = catalog.resolverFor(pkg.header());
         for (std::uint32_t e = 0; e < pkg.entries().size(); ++e) {
             if (pkg.entries()[e].size == 0) continue;
-            switch (pkg.readEntry(e, data, resolver)) {
+            switch (pkg.readEntry(e, data, resolver, decompressor.get())) {
                 case pb::assets::ReadStatus::Ok: {
                     ++readOk;
+                    if (pkg.entryStartsCompressed(e)) ++decodedEntries;
                     readBytes += data.size();
                     if (data.size() >= 12 && std::memcmp(data.data(), "RIFF", 4) == 0) ++riff;
                     std::string magic = "(short)";
@@ -114,6 +129,12 @@ int runGamedata(const char* dir) {
                     break;
                 }
                 case pb::assets::ReadStatus::CompressedBlock: ++needOodle; break;
+                case pb::assets::ReadStatus::DecompressFailed:
+                    if (decompressFailed++ < 5) {
+                        std::printf("FAIL: %s entry %u: decompression failed\n",
+                                    info.path.filename().string().c_str(), e);
+                    }
+                    break;
                 default:
                     if (readOther++ < 5) {
                         std::printf("FAIL: %s entry %u unreadable\n",
@@ -132,6 +153,11 @@ int runGamedata(const char* dir) {
                 "%zu need Oodle, %zu other failures\n",
                 sampled, readOk, static_cast<double>(readBytes) / (1024.0 * 1024.0), riff,
                 needOodle, readOther);
+    if (decompressor) {
+        std::printf("decompressed entries: %zu read through compressed blocks, %zu decompression failures\n",
+                    decodedEntries, decompressFailed);
+        if (decompressFailed != 0 || decodedEntries == 0) ++bad;
+    }
     std::printf("named tags:           %zu (%zu name an entry of their own package, %zu with "
                 "empty or non-printable names)\n",
                 namedTags, namedTagsOwnPackage, namedTagsOddNames);
@@ -189,7 +215,10 @@ int runGamedata(const char* dir) {
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // keep output if a test crashes
     pb::log::init({}, pb::log::Level::Error);
-    if (argc == 3 && std::strcmp(argv[1], "--gamedata") == 0) return runGamedata(argv[2]);
+    // --gamedata DIR [OODLE_DLL]: real-data checks; the DLL is user-supplied.
+    if ((argc == 3 || argc == 4) && std::strcmp(argv[1], "--gamedata") == 0) {
+        return runGamedata(argv[2], argc == 4 ? argv[3] : nullptr);
+    }
 
     int ran = 0;
     for (const auto& c : pbtest::registry()) {
