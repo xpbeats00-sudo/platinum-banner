@@ -44,5 +44,27 @@ if (-not $text.Contains($old)) { throw 'Upstream launcher changed: the openssl l
 
 # The copies live outside the repository, so point the repository-relative locations back at it.
 $env:D1_FIXTURES = Join-Path $upstream 'ps4\fixtures\56578'
+
+# Upstream passes some server arguments (the TLS certificate paths, below the workspace) to
+# Start-Process unquoted, which breaks on a path with a space. Use the workspace's 8.3 short path.
+$ws = & (Join-Path $launcher 'D1Paths.ps1') Workspace
+if ($ws -match ' ') {
+    $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($ws).ShortPath
+    if ($short -match ' ') { throw "Workspace path has a space and no 8.3 short name: $ws" }
+    $env:D1_WORKSPACE = $short
+    $env:D1_STAGING = Join-Path $short 'cfw-staging'
+}
+
+# The activity host runs the client's own message codec from the plain ELF (tools\self_to_elf.py
+# makes it from eboot.bin; tools\validate_executable.py checks it against the pinned hash).
+$registry = Get-Content -LiteralPath (Join-Path $env:D1_WORKSPACE 'capture-rig\builds.json') -Raw | ConvertFrom-Json
+$elf = Join-Path $env:D1_WORKSPACE $registry.builds.($registry.default).eboot
+if (-not (Test-Path -LiteralPath $elf)) { throw "Missing analysis image $elf (run tools\self_to_elf.py on eboot.bin)" }
+$env:D1_EBOOT = $elf
+
+# The game's own libraries ship in its dump beside eboot.bin; the emulator aborts without them.
+$gameDir = Join-Path $env:D1_WORKSPACE $registry.builds.($registry.default).game_dir
+$missingPrx = @('libc.prx', 'libSceFios2.prx') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $gameDir "sce_module\$_")) }
+if ($missingPrx) { throw "Missing from $gameDir\sce_module: $($missingPrx -join ', ') (copy the sce_module folder from your CUSA00219 dump)" }
 $patch = Join-Path $upstream 'ps4\patches\CUSA00219-56578-lab-orbit.xml'
 & (Join-Path $launcher 'd1-lab-served.ps1') -Name $Name -Minutes $Minutes -ClientPatch $patch
