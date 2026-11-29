@@ -1,0 +1,49 @@
+// Platinum Banner - command-line options.
+#pragma once
+
+#include <filesystem>
+#include <string>
+
+namespace pb::app {
+
+struct Options {
+    // Display
+    int width = 0;   // 0 = from settings
+    int height = 0;
+    bool warp = false;
+    bool vsync = false;
+    bool debugLayer = false;
+    bool hidden = false;
+    bool fullscreen = false;
+
+    // Game
+    std::string level = "test_arena";
+    std::filesystem::path dataDir;  // default: <exe dir>/data
+    std::filesystem::path userDir;  // default: %LOCALAPPDATA%/PlatinumBanner
+    bool autoplay = false;          // scripted test driver plays the level
+    bool expectMissionComplete = false;
+    int simStepsPerFrame = 1;       // automation only
+
+    // Automation and diagnostics
+    long long smokeFrames = -1;  // >= 0: render this many frames then exit
+    std::filesystem::path screenshot;
+    std::filesystem::path logFile = "platinum_banner.log";
+    bool verbose = false;
+    bool help = false;
+
+    // Package inspection (no window)
+    std::filesystem::path packagesDir;
+    std::filesystem::path packageInfo;
+    long long extractEntry = -1;
+    std::filesystem::path extractOut;
+    std::filesystem::path oodleDll;
+    std::filesystem::path catalogOut;
+    std::filesystem::path audioReport;
+    long long maxPackages = 0;
+};
+
+void printUsage();
+// Returns false (after printing the reason) on invalid arguments.
+bool parseArgs(int argc, char** argv, Options& out);
+
+}  // namespace pb::app

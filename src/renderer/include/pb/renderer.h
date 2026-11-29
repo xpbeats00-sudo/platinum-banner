@@ -37,6 +37,10 @@ struct DrawItem {
     Vec3 color{1, 1, 1};
     TextureHandle texture = kInvalidTexture;
     Vec2 uvScale{1, 1};  // texture repeats across the mesh's 0..1 UVs
+    // > 0: ignore mesh UVs and map the texture in world space (repeats per
+    // metre), projected along the surface's dominant axis. Keeps texel
+    // density constant on scaled boxes.
+    float worldUvScale = 0;
 };
 
 struct FrameView {

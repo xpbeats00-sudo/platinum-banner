@@ -13,19 +13,28 @@ target_compile_definitions(pb_tests PRIVATE PB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME unit COMMAND pb_tests)
 
 # Launches the real executable on the software adapter (deterministic, works
-# without a GPU) and on the default hardware adapter.
+# without a GPU) and on the default hardware adapter. Settings and saves go to
+# a folder inside the build tree, never to the user's real profile.
+set(PB_TEST_USER_DIR ${CMAKE_BINARY_DIR}/test-user)
 add_test(NAME smoke_warp
-    COMMAND platinum_banner --warp --hidden --smoke-frames 120
+    COMMAND platinum_banner --warp --hidden --smoke-frames 120 --user-dir ${PB_TEST_USER_DIR}
             --screenshot ${CMAKE_BINARY_DIR}/smoke_warp.bmp
             --log ${CMAKE_BINARY_DIR}/smoke_warp.log)
 add_test(NAME smoke_hardware
-    COMMAND platinum_banner --smoke-frames 240
+    COMMAND platinum_banner --smoke-frames 240 --user-dir ${PB_TEST_USER_DIR}
             --screenshot ${CMAKE_BINARY_DIR}/smoke_hardware.bmp
             --log ${CMAKE_BINARY_DIR}/smoke_hardware.log)
 add_test(NAME cli_rejects_unknown_argument
     COMMAND platinum_banner --no-such-flag)
 set_tests_properties(cli_rejects_unknown_argument PROPERTIES WILL_FAIL TRUE)
-set_tests_properties(smoke_warp smoke_hardware PROPERTIES TIMEOUT 120)
+# Native gameplay regression: the real executable plays the bundled
+# placeholder level with the scripted driver and must complete its mission.
+add_test(NAME autoplay_mission_hardware
+    COMMAND platinum_banner --hidden --autoplay --sim-steps-per-frame 4 --smoke-frames 4000
+            --expect-mission-complete --user-dir ${PB_TEST_USER_DIR}
+            --screenshot ${CMAKE_BINARY_DIR}/autoplay.bmp
+            --log ${CMAKE_BINARY_DIR}/autoplay.log)
+set_tests_properties(smoke_warp smoke_hardware autoplay_mission_hardware PROPERTIES TIMEOUT 180)
 
 # Python tooling tests (synthetic inputs only).
 find_package(Python3 COMPONENTS Interpreter)

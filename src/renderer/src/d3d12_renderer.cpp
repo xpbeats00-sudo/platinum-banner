@@ -63,13 +63,14 @@ Texture2D albedo : register(t0);
 SamplerState samp : register(s0);
 
 struct VSIn  { float3 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD; };
-struct VSOut { float4 pos : SV_Position; float3 nrm : NORMAL; float2 uv : TEXCOORD; };
+struct VSOut { float4 pos : SV_Position; float3 nrm : NORMAL; float2 uv : TEXCOORD0; float3 wpos : TEXCOORD1; };
 
 VSOut VSMain(VSIn i) {
     VSOut o;
     o.pos = mul(mvp, float4(i.pos, 1.0));
     o.nrm = mul((float3x3)model, i.nrm);
     o.uv = i.uv * uvScale.xy;
+    o.wpos = mul(model, float4(i.pos, 1.0)).xyz;
     return o;
 }
 
@@ -77,7 +78,13 @@ float4 PSMain(VSOut i) : SV_Target {
     float3 n = normalize(i.nrm);
     float ndl = saturate(dot(n, -normalize(lightDir.xyz)));
     float hemi = 0.5 + 0.5 * n.z;                    // sky/ground ambient
-    float3 base = color.rgb * albedo.Sample(samp, i.uv).rgb;
+    float2 uv = i.uv;
+    if (uvScale.z > 0.0) {
+        float3 a = abs(n);
+        uv = (a.x >= a.y && a.x >= a.z) ? i.wpos.yz : ((a.y >= a.z) ? i.wpos.xz : i.wpos.xy);
+        uv *= uvScale.z;
+    }
+    float3 base = color.rgb * albedo.Sample(samp, uv).rgb;
     float3 lit = base * (0.18 + 0.14 * hemi + 0.68 * ndl);
     return float4(lit, 1.0);
 }
@@ -337,6 +344,7 @@ public:
             c.lightDir[2] = view.lightDirection.z;
             c.uvScale[0] = item.uvScale.x;
             c.uvScale[1] = item.uvScale.y;
+            c.uvScale[2] = item.worldUvScale;
             std::memcpy(frame.constantsMapped + static_cast<size_t>(draws) * kConstantSlotSize, &c,
                         sizeof(c));
 
