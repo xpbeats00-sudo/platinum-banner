@@ -65,6 +65,10 @@ $env:D1_EBOOT = $elf
 # The game's own libraries ship in its dump beside eboot.bin; the emulator aborts without them.
 $gameDir = Join-Path $env:D1_WORKSPACE $registry.builds.($registry.default).game_dir
 $missingPrx = @('libc.prx', 'libSceFios2.prx') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $gameDir "sce_module\$_")) }
+# The game halts itself ("failed to read sku config") without this signed file from the dump root.
+if (-not (Test-Path -LiteralPath (Join-Path $gameDir 'sku_config.txt'))) {
+    throw "Missing $gameDir\sku_config.txt (copy it from the root of your CUSA00219 dump, beside eboot.bin)"
+}
 if ($missingPrx) { throw "Missing from $gameDir\sce_module: $($missingPrx -join ', ') (copy the sce_module folder from your CUSA00219 dump)" }
 $patch = Join-Path $upstream 'ps4\patches\CUSA00219-56578-lab-orbit.xml'
 & (Join-Path $launcher 'd1-lab-served.ps1') -Name $Name -Minutes $Minutes -ClientPatch $patch
