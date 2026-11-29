@@ -4,6 +4,7 @@
 // reported by the world. Mission content in data/ is placeholder test content.
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,8 @@ public:
 
     // Events. Each returns true if it completed the current objective.
     bool notifyPlayerPosition(Vec3 feet);
+    // Kills are counted per tag from mission start, so enemies defeated before
+    // a defeat objective becomes current still count toward it.
     bool notifyEnemyDefeated(const std::string& tag);
     // `playerFeet` must be inside the objective's area for the interaction to count.
     bool notifyInteract(const std::string& id, Vec3 playerFeet);
@@ -49,12 +52,18 @@ public:
     const ObjectiveDef* currentObjective() const;
     // "Defeat enemies (2/5)" style line for the HUD; empty when not active.
     std::string objectiveLine() const;
-    // Restores a saved position in the objective list (clamped).
-    void restore(int objectiveIndex, int progress);
+    // Restores a saved position in the objective list (clamped) and the kill
+    // tallies that defeat objectives read.
+    void restore(int objectiveIndex, const std::map<std::string, int>& killsByTag);
+    int kills(const std::string& tag) const;
 
 private:
     bool advance();
+    // Completes any defeat objectives already satisfied by earlier kills.
+    void settle();
     MissionDef def_;
+    std::map<std::string, int> killsByTag_;
+    int totalKills_ = 0;
     MissionStatus status_ = MissionStatus::NotStarted;
     int index_ = 0;
     int progress_ = 0;

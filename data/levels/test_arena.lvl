@@ -17,10 +17,10 @@ box -6 0 1.5     3 3 3     0.50 0.47 0.40 checker
 box 6 10 0.75    6 2 1.5   0.55 0.50 0.42 checker
 box 6 -10 0.75   6 2 1.5   0.55 0.50 0.42 checker
 
-# a raised platform with steps (each step 0.5 m: needs jumping)
-box 24 18 0.25   4 4 0.5   0.40 0.45 0.52 grid
-box 28 18 0.75   4 4 1.5   0.40 0.45 0.52 grid
-box 33 18 1.25   6 8 2.5   0.40 0.45 0.52 grid
+# a raised platform reached by jumping up two 0.8 m steps
+box 24 18 0.4    4 4 0.8   0.40 0.45 0.52 grid
+box 28 18 0.8    4 4 1.6   0.40 0.45 0.52 grid
+box 33 18 1.2    6 8 2.4   0.40 0.45 0.52 grid
 
 # pillars
 box 16 -4 3   1.2 1.2 6    0.60 0.58 0.52 plain
@@ -30,7 +30,7 @@ enemy test_drone -2 8 0
 enemy test_drone -2 -8 0
 enemy test_drone 10 0 0
 enemy test_heavy 22 0 0
-enemy test_drone 33 20 2.5
+enemy test_drone 33 20 2.4
 
 weapon test_auto
 weapon test_scatter
@@ -40,4 +40,4 @@ mission test_arena Test Arena Sweep (placeholder)
 reach -12 0 1 4 30 2       Advance past the first cover line
 defeat 4 drone             Defeat the drones
 defeat 1 heavy             Defeat the heavy
-interact beacon 33 18 3.5 4 6 2  Activate the beacon on the platform
+interact beacon 33 18 3.4 4 6 2  Activate the beacon on the platform

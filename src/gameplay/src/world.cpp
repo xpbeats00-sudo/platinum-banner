@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <map>
 
 namespace pb::game {
 namespace {
@@ -21,7 +22,18 @@ bool GameWorld::load(const LevelDef& level, const Definitions& defs, std::string
     *this = GameWorld{};
     level_ = level;
     defs_ = defs;
-    for (const LevelBox& b : level.boxes) static_.add(b.box);
+    Aabb extent = level.boxes.front().box;
+    for (const LevelBox& b : level.boxes) {
+        static_.add(b.box);
+        extent.min = {std::min(extent.min.x, b.box.min.x), std::min(extent.min.y, b.box.min.y), std::min(extent.min.z, b.box.min.z)};
+        extent.max = {std::max(extent.max.x, b.box.max.x), std::max(extent.max.y, b.box.max.y), std::max(extent.max.z, b.box.max.z)};
+    }
+    NavSettings nav;
+    nav.agentRadius = player_.settings.radius;
+    nav.agentHeight = player_.settings.standHeight;
+    // Highest ledge a jump reliably clears, with margin for the body's box.
+    nav.maxStepUp = 0.9f * player_.settings.jumpSpeed * player_.settings.jumpSpeed / (2.0f * player_.settings.gravity);
+    nav_.build(static_, extent, nav);
     for (const std::string& id : level.weapons) {
         const WeaponDef* w = findById(defs.weapons, id);
         if (!w) {
@@ -231,8 +243,12 @@ bool GameWorld::applySave(const persist::SaveData& s, std::string& error) {
             e.state = AiState::Dead;
         }
     }
+    std::map<std::string, int> kills;
+    for (const Enemy& e : enemies_) {
+        if (!e.health.alive()) ++kills[e.def.tag];
+    }
     mission_.start(level_.mission);
-    mission_.restore(s.objectiveIndex, s.objectiveProgress);
+    mission_.restore(s.objectiveIndex, kills);
     time_ = s.playSeconds;
     impacts_.clear();
     events_.clear();

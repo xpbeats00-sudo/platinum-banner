@@ -8,6 +8,8 @@ add_library(pb_gameplay STATIC
     src/ai.cpp
     src/mission.cpp
     src/level.cpp
-    src/world.cpp)
+    src/world.cpp
+    src/autopilot.cpp
+    src/navigation.cpp)
 target_include_directories(pb_gameplay PUBLIC include)
 target_link_libraries(pb_gameplay PUBLIC pb_engine pb_persistence PRIVATE pb_options)

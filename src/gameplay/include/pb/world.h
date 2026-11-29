@@ -14,6 +14,7 @@
 #include "pb/combat.h"
 #include "pb/level.h"
 #include "pb/mission.h"
+#include "pb/navigation.h"
 #include "pb/save_data.h"
 
 namespace pb::game {
@@ -66,6 +67,8 @@ public:
 
     const LevelDef& level() const { return level_; }
     const StaticWorld& staticWorld() const { return static_; }
+    // Walkable-floor grid for the player-sized agent, built on load.
+    const NavGrid& navGrid() const { return nav_; }
     const CharacterController& player() const { return player_; }
     CharacterController& player() { return player_; }
     const Health& playerHealth() const { return playerHealth_; }
@@ -87,6 +90,7 @@ private:
     LevelDef level_;
     Definitions defs_;
     StaticWorld static_;
+    NavGrid nav_;
     CharacterController player_;
     Health playerHealth_;
     Loadout loadout_;

@@ -7,12 +7,14 @@
 #include <string>
 
 #include "pb/ai.h"
+#include "pb/autopilot.h"
 #include "pb/character.h"
 #include "pb/collision.h"
 #include "pb/combat.h"
 #include "pb/file_util.h"
 #include "pb/level.h"
 #include "pb/mission.h"
+#include "pb/navigation.h"
 #include "pb/save_data.h"
 #include "pb/world.h"
 #include "pb_test.h"
@@ -325,19 +327,22 @@ PB_TEST(mission_objectives_advance_in_order) {
     MissionState s;
     s.start(m);
     PB_CHECK(s.status() == MissionStatus::Active && s.objectiveLine() == "go");
-    PB_CHECK(!s.notifyEnemyDefeated("drone"));  // wrong objective type
+    PB_CHECK(!s.notifyEnemyDefeated("drone"));  // counted, but does not complete "go"
     PB_CHECK(!s.notifyPlayerPosition({0, 0, 0}));
     PB_CHECK(s.notifyPlayerPosition({10, 0, 0}));
+    PB_CHECK(s.objectiveLine() == "kill (1/2)");  // the earlier kill already counts
     PB_CHECK(!s.notifyEnemyDefeated("heavy"));  // wrong tag
-    PB_CHECK(!s.notifyEnemyDefeated("drone"));
     PB_CHECK(s.objectiveLine() == "kill (1/2)");
     PB_CHECK(s.notifyEnemyDefeated("drone"));
+    PB_CHECK(s.kills("drone") == 2 && s.kills("heavy") == 1 && s.kills("") == 3);
     PB_CHECK(!s.notifyInteract("panel", {5, 5, 0}));  // too far away
     PB_CHECK(!s.notifyInteract("other", {0, 0, 0}));
     PB_CHECK(s.notifyInteract("panel", {0, 0, 0}));
     PB_CHECK(s.status() == MissionStatus::Completed && s.currentObjective() == nullptr);
-    s.restore(1, 1);
+    s.restore(1, {{"drone", 1}});
     PB_CHECK(s.status() == MissionStatus::Active && s.objectiveLine() == "kill (1/2)");
+    s.restore(1, {{"drone", 5}});  // already satisfied: settles straight to the next objective
+    PB_CHECK(s.objectiveIndex() == 2);
     s.fail();
     PB_CHECK(s.status() == MissionStatus::Failed);
 }
@@ -532,4 +537,75 @@ PB_TEST(save_file_write_read_and_world_restore) {
     bad.weapons[0].id = "has,comma";
     PB_CHECK(!persist::writeSave(file, bad, err));
     fs::remove_all(file.parent_path(), ec);
+}
+
+// ---------------------------------------------------------------- autopilot
+PB_TEST(autopilot_completes_bundled_test_arena) {
+    const fs::path data = fs::path(PB_SOURCE_DIR) / "data";
+    const auto lvlText = readFileText(data / "levels" / "test_arena.lvl");
+    const auto defsText = readFileText(data / "defs.ini");
+    if (!lvlText || !defsText) {
+        PB_CHECK(false);
+        return;
+    }
+    LevelDef lvl;
+    std::string err;
+    PB_CHECK(parseLevel(*lvlText, lvl, err));
+    const Config defsCfg = Config::parse(*defsText);
+    GameWorld world;
+    PB_CHECK(world.load(lvl, {loadWeaponDefs(defsCfg), loadEnemyDefs(defsCfg)}, err));
+    Autopilot bot;
+    bool done = false;
+    int deaths = 0;
+    for (int i = 0; i < 60 * 240 && !done; ++i) {  // at most 4 simulated minutes
+        world.step(kDt, bot.think(world, kDt));
+        for (const GameEvent& ev : world.takeEvents()) {
+            done = done || ev.type == GameEvent::Type::MissionCompleted;
+            deaths += ev.type == GameEvent::Type::PlayerDied ? 1 : 0;
+        }
+    }
+    if (!done) {
+        std::printf("    debug: objective %d '%s', %zu enemies alive, player at %.1f %.1f %.1f, t=%.0fs, deaths=%d\n",
+                    world.mission().objectiveIndex(), world.mission().objectiveLine().c_str(),
+                    world.aliveEnemies(), world.player().position.x, world.player().position.y,
+                    world.player().position.z, world.time(), deaths);
+        for (std::size_t i = 0; i < world.loadout().size(); ++i) {
+            std::printf("    debug: weapon %zu %s %d/%d%s\n", i, world.loadout().at(i).def().id.c_str(),
+                        world.loadout().at(i).magazine(), world.loadout().at(i).reserve(),
+                        static_cast<int>(i) == world.loadout().activeIndex() ? " (active)" : "");
+        }
+        for (const Enemy& e : world.enemies()) {
+            if (e.health.alive()) {
+                std::printf("    debug: alive %s at %.1f %.1f %.1f hp %.0f state %s\n", e.def.id.c_str(), e.position.x,
+                            e.position.y, e.position.z, e.health.current, toString(e.state));
+            }
+        }
+    }
+    PB_CHECK(done);
+}
+
+// ---------------------------------------------------------------- navigation
+PB_TEST(navgrid_paths_around_walls_and_up_steps) {
+    StaticWorld w;
+    w.add({{-10, -10, -1}, {10, 10, 0}});      // floor
+    w.add({{-1, -6, 0}, {1, 6, 3}});           // wall across the middle, gap at |y| > 6
+    w.add({{5, -2, 0}, {7, 2, 0.6f}});         // low step (jumpable)
+    w.add({{7, -2, 0}, {9, 2, 2.5f}});         // high block (not jumpable from the floor)
+    NavGrid g;
+    NavSettings ns;
+    ns.maxStepUp = 0.85f;
+    g.build(w, {{-10, -10, -1}, {10, 10, 3}}, ns);
+    PB_CHECK(g.walkableCells() > 0);
+    PB_CHECK(g.groundAt({0, 0, 0}).value_or(0) > 2.9f); // wall top is a surface, but unreachable
+    PB_CHECK(g.groundAt({6, 0, 0}).value_or(-1) > 0.5f); // on the step
+    const auto path = g.findPath({-5, 0, 0}, {4, 0, 0});
+    PB_CHECK(!path.empty());
+    bool wentAround = false;
+    for (const Vec3& p : path) wentAround = wentAround || std::fabs(p.y) > 6.0f;
+    PB_CHECK(wentAround);
+    // The step is reachable; the top of the 2.5 m block only via the step is
+    // still too high (1.9 m rise), so no path ends there.
+    PB_CHECK(!g.findPath({-5, 0, 0}, {6, 0, 0.6f}).empty());
+    const auto high = g.findPath({-5, 0, 0}, {8, 0, 2.5f});
+    PB_CHECK(high.empty() || high.back().z < 2.0f);
 }

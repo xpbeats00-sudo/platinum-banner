@@ -19,7 +19,26 @@ void MissionState::start(const MissionDef& def) {
     def_ = def;
     index_ = 0;
     progress_ = 0;
+    killsByTag_.clear();
+    totalKills_ = 0;
     status_ = def_.objectives.empty() ? MissionStatus::Completed : MissionStatus::Active;
+}
+
+int MissionState::kills(const std::string& tag) const {
+    if (tag.empty()) return totalKills_;
+    const auto it = killsByTag_.find(tag);
+    return it == killsByTag_.end() ? 0 : it->second;
+}
+
+void MissionState::settle() {
+    while (const ObjectiveDef* o = currentObjective()) {
+        if (o->type != ObjectiveType::DefeatEnemies) break;
+        progress_ = std::min(kills(o->targetTag), o->count);
+        if (progress_ < o->count) break;
+        ++index_;
+        progress_ = 0;
+        if (static_cast<std::size_t>(index_) >= def_.objectives.size()) status_ = MissionStatus::Completed;
+    }
 }
 
 const ObjectiveDef* MissionState::currentObjective() const {
@@ -33,6 +52,7 @@ bool MissionState::advance() {
     ++index_;
     progress_ = 0;
     if (static_cast<std::size_t>(index_) >= def_.objectives.size()) status_ = MissionStatus::Completed;
+    else settle();
     return true;
 }
 
@@ -43,11 +63,14 @@ bool MissionState::notifyPlayerPosition(Vec3 feet) {
 }
 
 bool MissionState::notifyEnemyDefeated(const std::string& tag) {
+    if (status_ != MissionStatus::Active) return false;
+    ++killsByTag_[tag];
+    ++totalKills_;
     const ObjectiveDef* o = currentObjective();
     if (!o || o->type != ObjectiveType::DefeatEnemies) return false;
-    if (!o->targetTag.empty() && o->targetTag != tag) return false;
-    if (++progress_ >= o->count) return advance();
-    return false;
+    const int before = index_;
+    settle();
+    return index_ != before;
 }
 
 bool MissionState::notifyInteract(const std::string& id, Vec3 feet) {
@@ -67,12 +90,16 @@ std::string MissionState::objectiveLine() const {
     return o->text;
 }
 
-void MissionState::restore(int objectiveIndex, int progress) {
+void MissionState::restore(int objectiveIndex, const std::map<std::string, int>& killsByTag) {
     if (status_ == MissionStatus::NotStarted) return;
     const int n = static_cast<int>(def_.objectives.size());
+    killsByTag_ = killsByTag;
+    totalKills_ = 0;
+    for (const auto& [tag, k] : killsByTag_) totalKills_ += k;
     index_ = std::clamp(objectiveIndex, 0, n);
-    progress_ = std::max(0, progress);
+    progress_ = 0;
     status_ = index_ >= n ? MissionStatus::Completed : MissionStatus::Active;
+    settle();
 }
 
 }  // namespace pb::game
