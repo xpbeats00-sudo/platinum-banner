@@ -17,11 +17,29 @@ namespace pb::assets {
 //   bits 28..57 size in bytes.
 struct PackageEntry {
     std::uint32_t classTag = 0;   // tag of this entry's class/type
-    std::uint32_t unknown04 = 0;  // [U] flags/kind
+    std::uint32_t unknown04 = 0;  // raw word at +0x04; see type()/subtype()
     std::uint32_t blockIndex = 0;
     std::uint32_t offsetInBlock = 0;  // bytes (already multiplied by 16)
     std::uint32_t size = 0;           // 0 = this package does not supply the entry
+
+    // Decomposition of the +0x04 word as documented by the lizardpeter/destiny-1
+    // research notes (spec/D1_TIGER_PACKAGE_v24.md) and re-checked here against
+    // real data by tests (magic bytes of readable entries per class).
+    constexpr std::uint8_t type() const { return static_cast<std::uint8_t>(unknown04 & 0xFF); }
+    constexpr std::uint8_t subtype() const { return static_cast<std::uint8_t>(unknown04 >> 24); }
+    // Bits 8..23: meaning unknown, carried raw.
+    constexpr std::uint16_t middleBits() const {
+        return static_cast<std::uint16_t>((unknown04 >> 8) & 0xFFFF);
+    }
 };
+
+// Role label for a (type, subtype) pair; label is nullptr if none is recorded.
+// Labels follow the lizardpeter/destiny-1 resource-class map and are that
+// project's role names, not official engine names.
+struct ResourceClassInfo {
+    const char* label = nullptr;
+};
+ResourceClassInfo describeResourceClass(std::uint8_t type, std::uint8_t subtype);
 
 // 32-byte block record.
 struct PackageBlock {

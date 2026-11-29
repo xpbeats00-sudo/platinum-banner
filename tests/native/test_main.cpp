@@ -1,6 +1,9 @@
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <filesystem>
+#include <map>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -53,6 +56,10 @@ int runGamedata(const char* dir) {
     std::size_t sampled = 0, readOk = 0, needOodle = 0, readOther = 0, riff = 0;
     std::uintmax_t readBytes = 0;
     std::vector<std::byte> data;
+    // (type, subtype) -> all entries with data, estate-wide (tables only).
+    std::map<std::pair<int, int>, std::size_t> classCensus;
+    // (type, subtype) -> first-4-bytes magic -> count, over readable sampled entries.
+    std::map<std::pair<int, int>, std::map<std::string, std::size_t>> magicByClass;
     for (std::size_t i = 0; i < catalog.packages().size(); ++i) {
         const auto& info = catalog.packages()[i];
         pb::assets::Package pkg;
@@ -67,18 +74,39 @@ int runGamedata(const char* dir) {
         entries += pkg.entries().size();
         blocks += pkg.blocks().size();
         for (const auto& b : pkg.blocks()) compressed += b.compressed() ? 1 : 0;
-        for (const auto& e : pkg.entries()) withData += e.size != 0 ? 1 : 0;
+        for (const auto& e : pkg.entries()) {
+            if (e.size == 0) continue;
+            ++withData;
+            ++classCensus[{e.type(), e.subtype()}];
+        }
         if (i % 16 != 0) continue;
         ++sampled;
         const auto resolver = catalog.resolverFor(pkg.header());
         for (std::uint32_t e = 0; e < pkg.entries().size(); ++e) {
             if (pkg.entries()[e].size == 0) continue;
             switch (pkg.readEntry(e, data, resolver)) {
-                case pb::assets::ReadStatus::Ok:
+                case pb::assets::ReadStatus::Ok: {
                     ++readOk;
                     readBytes += data.size();
                     if (data.size() >= 12 && std::memcmp(data.data(), "RIFF", 4) == 0) ++riff;
+                    std::string magic = "(short)";
+                    if (data.size() >= 4) {
+                        magic.clear();
+                        for (std::size_t k = 0; k < 4; ++k) {
+                            const auto c = static_cast<unsigned char>(data[k]);
+                            if (c >= 0x20 && c < 0x7F) {
+                                magic.push_back(static_cast<char>(c));
+                            } else {
+                                char hex[8];
+                                std::snprintf(hex, sizeof(hex), "<%02x>", static_cast<unsigned>(c));
+                                magic += hex;
+                            }
+                        }
+                    }
+                    const auto& en = pkg.entries()[e];
+                    ++magicByClass[{en.type(), en.subtype()}][magic];
                     break;
+                }
                 case pb::assets::ReadStatus::CompressedBlock: ++needOodle; break;
                 default:
                     if (readOther++ < 5) {
@@ -98,6 +126,39 @@ int runGamedata(const char* dir) {
                 "%zu need Oodle, %zu other failures\n",
                 sampled, readOk, static_cast<double>(readBytes) / (1024.0 * 1024.0), riff,
                 needOodle, readOther);
+    std::printf("entry classes (type:subtype) across all packages, by count:\n");
+    std::vector<std::pair<std::size_t, std::pair<int, int>>> ranked;
+    for (const auto& [cls, n] : classCensus) ranked.emplace_back(n, cls);
+    std::sort(ranked.rbegin(), ranked.rend());
+    for (const auto& [n, cls] : ranked) {
+        const auto info = pb::assets::describeResourceClass(static_cast<std::uint8_t>(cls.first),
+                                                            static_cast<std::uint8_t>(cls.second));
+        std::printf("  %3d:%-3d %9zu  %-46s", cls.first, cls.second, n,
+                    info.label ? info.label : "(no label)");
+        const auto it = magicByClass.find(cls);
+        if (it != magicByClass.end()) {
+            std::vector<std::pair<std::size_t, std::string>> mags;
+            for (const auto& [m, c] : it->second) mags.emplace_back(c, m);
+            std::sort(mags.rbegin(), mags.rend());
+            std::printf(" readable sample:");
+            for (std::size_t k = 0; k < mags.size() && k < 3; ++k) {
+                std::printf(" [%s] x%zu", mags[k].second.c_str(), mags[k].first);
+            }
+            if (mags.size() > 3) std::printf(" (+%zu other magics)", mags.size() - 3);
+        }
+        std::printf("\n");
+    }
+    // Claim under test: every readable Wwise stream entry (8:21) is a RIFF file.
+    if (const auto it = magicByClass.find({8, 21}); it != magicByClass.end()) {
+        std::size_t total = 0, riffCount = 0;
+        for (const auto& [m, c] : it->second) {
+            if (m == "(short)") continue;  // under 4 bytes: carries no magic
+            total += c;
+            if (m == "RIFF") riffCount += c;
+        }
+        std::printf("class 8:21 RIFF check: %zu/%zu\n", riffCount, total);
+        if (riffCount != total) ++bad;
+    }
     if (badTables != 0 || readOther != 0) ++bad;
     if (readOk == 0) {
         std::printf("FAIL: no entry could be read from the sample\n");

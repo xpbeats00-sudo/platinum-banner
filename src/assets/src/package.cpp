@@ -41,6 +41,45 @@ const char* toString(ReadStatus s) {
     return "?";
 }
 
+ResourceClassInfo describeResourceClass(std::uint8_t type, std::uint8_t subtype) {
+    struct Row {
+        std::uint8_t type, subtype;
+        const char* label;
+    };
+    static constexpr Row kRows[] = {
+        {16, 0, "structured tag"},
+        {32, 1, "Texture2D header"},
+        {65, 1, "texture intermediate"},
+        {5, 1, "texture terminal payload"},
+        {1, 1, "Texture2D data"},
+        {32, 2, "TextureCube header"},
+        {1, 2, "TextureCube data"},
+        {32, 3, "Texture3D header"},
+        {32, 4, "VertexBuffer header"},
+        {1, 4, "VertexBuffer data"},
+        {32, 6, "IndexBuffer header"},
+        {1, 6, "IndexBuffer data"},
+        {32, 7, "GPU subtype 7 header (likely constant buffer)"},
+        {1, 7, "GPU subtype 7 data"},
+        {32, 8, "PixelShader header"},
+        {1, 8, "PixelShader data"},
+        {32, 9, "VertexShader header"},
+        {32, 16, "TextureSampler header"},
+        {1, 16, "TextureSampler data"},
+        {128, 0, "global tag"},
+        {0, 19, "Wwise init bank"},
+        {0, 20, "Wwise bank"},
+        {8, 21, "Wwise stream"},
+        // Not in the lizardpeter map; readable samples here begin with "CRID"
+        // (CRI movie container), matching the Sunrise documentation.
+        {8, 0, "movie (CRI USM)"},
+    };
+    for (const Row& r : kRows) {
+        if (r.type == type && r.subtype == subtype) return {r.label};
+    }
+    return {};
+}
+
 bool Package::open(const std::filesystem::path& path, std::string& error) {
     path_ = path;
     entries_.clear();
