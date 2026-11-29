@@ -23,6 +23,13 @@ add_test(NAME cli_rejects_unknown_argument
 set_tests_properties(cli_rejects_unknown_argument PROPERTIES WILL_FAIL TRUE)
 set_tests_properties(smoke_warp smoke_hardware PROPERTIES TIMEOUT 120)
 
+# Python tooling tests (synthetic inputs only).
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME validate_executable_tool
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tests/tools/test_validate_executable.py)
+endif()
+
 # Optional: runs against real, locally supplied game data. Skipped (not
 # failed) when the data directory is absent, so the suite stays green on
 # machines without game files.

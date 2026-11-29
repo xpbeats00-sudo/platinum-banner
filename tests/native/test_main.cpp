@@ -55,6 +55,7 @@ int runGamedata(const char* dir) {
     std::size_t entries = 0, withData = 0, blocks = 0, compressed = 0, badTables = 0;
     std::size_t sampled = 0, readOk = 0, needOodle = 0, readOther = 0, riff = 0;
     std::uintmax_t readBytes = 0;
+    std::size_t namedTags = 0, namedTagsOwnPackage = 0, namedTagsOddNames = 0;
     std::vector<std::byte> data;
     // (type, subtype) -> all entries with data, estate-wide (tables only).
     std::map<std::pair<int, int>, std::size_t> classCensus;
@@ -74,6 +75,11 @@ int runGamedata(const char* dir) {
         entries += pkg.entries().size();
         blocks += pkg.blocks().size();
         for (const auto& b : pkg.blocks()) compressed += b.compressed() ? 1 : 0;
+        for (const auto& t : pkg.namedTags()) {
+            ++namedTags;
+            if (pb::assets::tagPackageId(t.tag) == pkg.header().packageId) ++namedTagsOwnPackage;
+            if (t.name.empty() || t.name.find('?') != std::string::npos) ++namedTagsOddNames;
+        }
         for (const auto& e : pkg.entries()) {
             if (e.size == 0) continue;
             ++withData;
@@ -126,6 +132,15 @@ int runGamedata(const char* dir) {
                 "%zu need Oodle, %zu other failures\n",
                 sampled, readOk, static_cast<double>(readBytes) / (1024.0 * 1024.0), riff,
                 needOodle, readOther);
+    std::printf("named tags:           %zu (%zu name an entry of their own package, %zu with "
+                "empty or non-printable names)\n",
+                namedTags, namedTagsOwnPackage, namedTagsOddNames);
+    // Upstream measured 99.7% own-package tags on its corpus; require a clear majority
+    // and fully printable names, which is what makes the record layout credible.
+    if (namedTags == 0 || namedTagsOwnPackage * 10 < namedTags * 9 || namedTagsOddNames != 0) {
+        std::printf("FAIL: named-tag table does not decode as documented\n");
+        ++bad;
+    }
     std::printf("entry classes (type:subtype) across all packages, by count:\n");
     std::vector<std::pair<std::size_t, std::pair<int, int>>> ranked;
     for (const auto& [cls, n] : classCensus) ranked.emplace_back(n, cls);

@@ -71,3 +71,57 @@ It does **not** load or display any Destiny asset, and has no gameplay.
 Finish Milestone 3 (symbol table, audio metadata, persistent catalog, in-app
 browser) and the renderer's texture/UI support; in parallel, resolve the
 Oodle decision.
+
+## 2026-11-29 (later) — Executable dependency documented; emulator route prepared
+
+### Reused
+* shadPS4 fork (`73ef311`), Sunrise (`f5a4c67`) and lizardpeter/destiny-1
+  (`74651d3`) added as pinned, unmodified submodules.
+* D1 Reimagined's build registry as the source of pinned executable hashes.
+* lizardpeter's documented entry type/subtype split, after verifying it here.
+
+### Newly implemented
+* `tools/build-shadps4.ps1`: builds the emulator fork with a project-local
+  LLVM 23.1.3 (official release, SHA-256 verified). Result:
+  `build\shadps4\shadPS4.exe`.
+* Windows builds of the three service stand-ins, removing the WSL dependency.
+* `tools/pc-route/Test-PcRouteReadiness.ps1`: read-only readiness check.
+* `tools/locate_in_split_tar.py`, `tools/inspect_bootstrap.py`: read-only
+  archive and bootstrap-package inspection.
+* `tools/validate_executable.py` with 9 unit tests: identifies and hashes a
+  candidate executable and compares it with pinned images; no decryption.
+* `pb_assets`: entry type/subtype, resource-class labels, named-tag table.
+* Documents: `PC_ROUTE.md`, `EXECUTABLE_DEPENDENCY.md`,
+  `EXECUTABLE_SOURCE_OPTIONS.md`, `EXECUTABLE_VALIDATION.md`, audits under
+  `research/upstream-comparison/`, findings under `research/findings/`.
+
+### Tests
+`tools\build.ps1 -Test`: 6 of 6 pass — `unit` (31 cases), `smoke_warp`,
+`smoke_hardware`, `cli_rejects_unknown_argument`, `validate_executable_tool`
+(9 cases), `gamedata_catalog`.
+
+Measured on the supplied data by `gamedata_catalog`:
+* 32 entry classes across 6,558,338 entries.
+* Readable Wwise stream entries that are RIFF: 37,207 of 37,207.
+* Named tags: 4,878, of which 4,846 name an entry in their own package; all
+  names printable.
+
+Emulator fork's own unit tests: 8 pass, 1 does not compile (its test script
+omits an include path).
+
+### Not verified
+* No boot of the original game has been attempted.
+* `shadPS4.exe` has only been run as `--help`.
+* The service executables were built, not started.
+* lizardpeter's report that a stock Oodle DLL decodes these blocks.
+* Everything inside compressed entries.
+
+### Blocked
+* Executable, `param.sfo` and console system modules: **not acquired**.
+* Oodle decoder: not available.
+* Three machine changes awaiting approval (PowerShell 7, lab address,
+  firewall rule).
+
+### Next
+Unblocked items 1-5 in `DEVELOPMENT_ROADMAP.md` (catalog, audio and movie
+inspection, tag census, Oodle loader interface), then renderer textures.

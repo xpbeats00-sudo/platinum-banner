@@ -1,5 +1,6 @@
 // Package tests use SYNTHETIC packages built here from the documented layout;
 // no game data is embedded in the repository.
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -48,10 +49,24 @@ struct SynthBlock {
 };
 
 // Builds a complete, internally consistent package image.
+struct SynthSymbol {
+    std::uint32_t tag;
+    std::uint32_t classTag;
+    std::string name;
+};
+
 Bytes buildPackage(std::uint16_t id, std::uint16_t gen, std::uint16_t lang, std::uint32_t build,
                    const std::vector<SynthEntry>& entries, const std::vector<SynthBlock>& blocks,
-                   std::vector<std::uint32_t>* blockOffsetsOut = nullptr) {
-    const std::size_t entOff = 0x1000;  // no symbol table
+                   std::vector<std::uint32_t>* blockOffsetsOut = nullptr,
+                   const std::vector<SynthSymbol>& symbols = {}) {
+    Bytes st(symbols.size() * 0x44);
+    for (std::size_t i = 0; i < symbols.size(); ++i) {
+        w32(st, i * 0x44, symbols[i].tag);
+        w32(st, i * 0x44 + 4, symbols[i].classTag);
+        std::memcpy(st.data() + i * 0x44 + 8, symbols[i].name.data(),
+                    std::min<std::size_t>(symbols[i].name.size(), 60));
+    }
+    const std::size_t entOff = 0x1000 + ru(st.size());
     const std::size_t blkOff = entOff + ru(entries.size() * 16);
     std::size_t dataOff = blkOff + ru(blocks.size() * 32);
 
@@ -96,6 +111,12 @@ Bytes buildPackage(std::uint16_t id, std::uint16_t gen, std::uint16_t lang, std:
     w32(img, 0xd4, static_cast<std::uint32_t>(blkOff));
     wsha(img, 0xd8, pb::sha1(bt));
     w32(img, 0x13c, static_cast<std::uint32_t>(img.size()));
+    if (!symbols.empty()) {
+        w32(img, 0xec, static_cast<std::uint32_t>(symbols.size()));
+        w32(img, 0xf0, 0x1000);
+        wsha(img, 0xf4, pb::sha1(st));
+        std::memcpy(img.data() + 0x1000, st.data(), st.size());
+    }
     std::memcpy(img.data() + entOff, et.data(), et.size());
     std::memcpy(img.data() + blkOff, bt.data(), bt.size());
     std::memcpy(img.data() + dataOff, payload.data(), payload.size());
@@ -248,6 +269,43 @@ PB_TEST(package_open_verifies_tables_and_reads_entries) {
     PB_CHECK(pkg.readEntry(99, out) == ReadStatus::OutOfRange);
     // Stored bytes of a compressed block are still readable and hash-checked.
     PB_CHECK(pkg.readStoredBlock(2, out) == ReadStatus::Ok && out == b2);
+
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+PB_TEST(package_named_tags_and_entry_classes) {
+    const fs::path dir = freshDir("pb_package_symbols_test");
+    // Entry words: 8:21 (Wwise stream) and 32:1 (Texture2D header) with
+    // middle bits set, to check they do not leak into type/subtype.
+    std::vector<SynthEntry> entries = {{0xFFFFFFFFu, 0, 0, 16}, {0xFFFFFFFFu, 0, 16, 16}};
+    const std::string longName(70, 'n');  // longer than the 60-byte field
+    Bytes img = buildPackage(0x0172, 0, 0, 100, entries, {{pattern(32, 4), 0, 0}}, nullptr,
+                             {{makeTag(0x0172, 0), 0x80800341u, "client_bootstrap_patchable"},
+                              {makeTag(0x0172, 1), 0x8080052eu, longName}});
+    const std::size_t entOff = 0x1800;  // 0x1000 + one 0x800 page of symbols
+    w32(img, entOff + 4, (21u << 24) | (0x15u << 16) | 8u);
+    w32(img, entOff + 16 + 4, (1u << 24) | (0x0Au << 16) | 32u);
+    // The entry table changed, so its digest in the header must be refreshed.
+    wsha(img, 0xbc, pb::sha1(std::span(img.data() + entOff, entries.size() * 16)));
+    writeFile(dir / "ps4_client_bootstrap_patchabl_0172_0.pkg", img);
+
+    Package pkg;
+    std::string err;
+    PB_CHECK(pkg.open(dir / "ps4_client_bootstrap_patchabl_0172_0.pkg", err));
+    PB_CHECK(pkg.verification().ok());
+    PB_CHECK(pkg.namedTags().size() == 2);
+    if (pkg.namedTags().size() == 2) {
+        PB_CHECK(pkg.namedTags()[0].name == "client_bootstrap_patchable");
+        PB_CHECK(pkg.namedTags()[0].classTag == 0x80800341u);
+        PB_CHECK(tagPackageId(pkg.namedTags()[0].tag) == 0x0172);
+        PB_CHECK(pkg.namedTags()[1].name.size() == 60);  // clamped to the field
+    }
+    PB_CHECK(pkg.entries()[0].type() == 8 && pkg.entries()[0].subtype() == 21);
+    PB_CHECK(pkg.entries()[0].middleBits() == 0x1500);
+    PB_CHECK(pkg.entries()[1].type() == 32 && pkg.entries()[1].subtype() == 1);
+    PB_CHECK(std::string(describeResourceClass(8, 21).label) == "Wwise stream");
+    PB_CHECK(describeResourceClass(200, 200).label == nullptr);
 
     std::error_code ec;
     fs::remove_all(dir, ec);

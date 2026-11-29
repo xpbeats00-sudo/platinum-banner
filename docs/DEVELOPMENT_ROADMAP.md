@@ -1,70 +1,112 @@
 # Development Roadmap
 
-Status date: 2026-11-29. Milestones follow the project brief. A milestone is
-only marked done when its acceptance test passes reproducibly.
+Status date: 2026-11-29. A milestone is marked done only when its acceptance
+test passes reproducibly. Work is grouped by what it is blocked on.
+
+## Milestones
 
 | # | Milestone | State |
 |---|---|---|
 | 1 | Integrated development baseline | **Done** |
 | 2 | Native Windows application | **Done** |
-| 3 | Resource inspection | **Partly done** — container level complete; texture/model inspection blocked (below) |
-| 4 | First native 3D scene | **Partly done** — camera, lighting, geometry, movement with original placeholder content; no textures, no game assets |
+| 3 | Resource inspection | **Partly done**: container, integrity, entry classes, named tags, uncompressed extraction. Texture/model inspection blocked on decompression |
+| 4 | First native 3D scene | **Partly done**: camera, lighting, geometry, movement with original placeholder content; no textures or game assets |
 | 5 | Gameplay foundation | Not started |
 | 6 | Destiny compatibility | Not started |
 
-## The blocker: Oodle 1.x
+## Two external dependencies
 
-73.2% of all blocks in the supplied data are compressed with a pre-Kraken
-Oodle codec (LZH / LZHLW / LZNIB family, per upstream's reading of the game's
-own assert strings). Models, textures, maps and tables almost certainly live
-behind it; what is readable today is mostly RIFF audio.
+| Dependency | Status | Unblocks | Document |
+|---|---|---|---|
+| **Game executable** (`eboot.bin`, `eboot.elf`), title metadata, console system modules | **Not acquired** | booting the original game through the emulator route; executable analysis; upstream's decompression route | `EXECUTABLE_DEPENDENCY.md`, `EXECUTABLE_SOURCE_OPTIONS.md`, `EXECUTABLE_VALIDATION.md` |
+| **Oodle decoder** for the 73.2% of blocks that are compressed | **Not available** | reading textures, meshes, shaders, tags, banks | below |
 
-Neither upstream has a decoder. Options, for you to choose between:
+They are independent: a stock Oodle DLL needs no executable, and the
+executable route needs no Oodle DLL.
 
-| Option | What it takes | Trade-offs |
+### Oodle options
+
+| Option | What it takes | State of evidence |
 |---|---|---|
-| **A. Licensed Oodle DLL** (`oo2core_3_win64.dll`-era, as used by the MIT-licensed `tiger-pkg` project upstream mentions) loaded at runtime if the user supplies it | You obtain the DLL from a product you own; we add an optional loader | Fastest. The DLL is proprietary: never committed, never redistributed. Whether that specific version decodes these 1.x streams must be tested, not assumed |
-| **B. Upstream's route**: run the game's own decoder from a decrypted 56578 `eboot.elf` under Unicorn (`d1-oracle oodle`) as an offline conversion step | You supply the executable from your own dump | Works per upstream (not reproduced here). Offline tool only, GPL process, needs the exact executable; not something a native runtime should ship |
-| **C. Clean-room decoder** for the specific codecs used | Substantial reverse-engineering and validation effort | No proprietary dependency; slowest; validation is possible because most payload classes carry a length header the entry table independently declares |
+| **A. Stock Oodle DLL** (`oo2core_3_win64.dll`), loaded at run time if you supply it | the DLL from software you own; an optional loader in `pb_assets` | lizardpeter/destiny-1 reports this decodes D1 blocks and went on to export textures and geometry. **Not reproduced here.** The DLL is proprietary: never committed or redistributed |
+| **B. The game's own decoder** run offline from the executable (upstream `d1-oracle oodle`) | the matching executable | upstream reports success; blocked here on the executable |
+| **C. Clean-room decoder** | substantial reverse-engineering | not started; validation is possible because block SHA-1s and entry sizes give independent checks |
 
-Recommendation: **A for progress, with B as an offline cross-check**, and
-revisit C only if A cannot decode these streams. Nothing here bypasses DRM —
-the container is unencrypted — but A and B both depend on files only you can
-lawfully supply.
+Recommendation: A, with the loader written so that the project builds and all
+tests pass without the DLL.
 
-## Next steps that do not depend on that decision
+## Blocked work
 
-1. **Milestone 3 remainder**
-   * Identify the RIFF payload codec (inspect the WAVE `fmt ` chunk) and add
-     audio metadata inspection; decide on a decoder.
-   * Decode the symbol table (0x44-byte records; names → tags) — it is stored
-     in the clear and is the first real naming information available.
-   * Build a persistent catalog (entry → class tag, size, readable?) under
-     `research/findings/catalog/` and histogram `class_tag` across the estate.
-   * In-app package browser (needs a UI layer; see 2).
-2. **Renderer**: texture support (default-heap uploads, samplers, SRV heap),
-   a text/debug-UI layer, and resource lifetime management.
-3. **Milestone 4 remainder / 5 groundwork** (all original code, no game data):
-   character controller with collision against static geometry, third-/first-
-   person camera, fixed-step simulation of entities, input action mapping
-   with rebinding, save-file skeleton in `src/persistence`.
-4. **Tooling**: CMake presets; a `cargo` wrapper script that builds upstream
-   `d1-pkg` so the cross-check against our reader becomes an automated test.
+| Work | Blocked on |
+|---|---|
+| Boot attempt of the original game on PC (`PC_ROUTE.md`) | executable, `param.sfo`, system modules; plus three machine changes needing your approval |
+| Ghidra project and function map for 01.33 | executable |
+| Any rehosting or recompilation of the original program | executable |
+| Texture, mesh, shader, material, skeleton and tag decoding | Oodle decoder |
+| Importing any game asset into the native renderer | Oodle decoder |
+| World layout, placement and streaming of game content | Oodle decoder |
+
+## Unblocked work (needs nothing from outside)
+
+Ordered by value to the rest of the plan.
+
+**Asset metadata inspection**
+
+1. Persistent catalog: one row per entry (package, index, class, size,
+   compressed?, reference target) written under `research/findings/catalog/`,
+   plus the cross-package reference graph. Tables alone are enough.
+2. Audio inspection: parse the RIFF/WAVE `fmt ` chunk of readable Wwise stream
+   entries (codec id, channels, sample rate, duration) and list them. 37,207
+   such entries were readable in a 132-package sample.
+3. Movie inspection: identify and list the CRI movie entries (79 estate-wide).
+4. Class-tag census for structured tags (16:0), to see which schema classes
+   dominate before any can be decoded.
+5. Optional Oodle loader interface with a stub backend and tests, so option A
+   becomes a drop-in.
+
+**Renderer foundation**
+
+6. Texture support: default-heap uploads, SRV descriptor heap, samplers,
+   block-compressed formats; tested with generated textures.
+7. Indexed mesh import from an intermediate format (glTF-like), so that
+   exported geometry can be shown the moment it exists.
+8. Debug text and a minimal UI layer; in-app package browser on top of it.
+9. Resource lifetime management and GPU upload queue.
+10. Exercise the D3D12 debug layer in the smoke tests when it is installed.
+
+**Application, input, diagnostics**
+
+11. Input action mapping with rebinding and a saved configuration file.
+12. Windowed/borderless/fullscreen switching and display selection.
+13. Frame-time capture and a performance overlay.
+14. CMake presets; install/package step.
+
+**Simulation groundwork (original code, no game data)**
+
+15. Character controller with collision against static geometry.
+16. First- and third-person camera rigs.
+17. Entity/component storage on the fixed-step clock.
+18. Save-file skeleton in `src/persistence`.
+
+**Test fixtures**
+
+19. Scene description format for placeholder scenes and golden-image tests.
+20. Automated cross-check: build upstream `d1-pkg` and compare its totals with
+    our reader as a ctest.
 
 ## After decompression is available
 
-5. Classify entries by `class_tag`; locate texture and static-mesh classes
-   first (largest, most self-describing); document each format with a
-   confidence level before importing it.
-6. Intermediate representations → `pb_assets` importers → renderer.
-7. World layout / placement data → scene management and streaming.
-8. Milestone 6: Destiny-specific behaviour, strictly as verified.
+21. Verify lizardpeter's documented GPU header layouts (vertex 12 bytes, index
+    24 bytes, PS4 Texture2D 0x3C bytes with its marker and dimension fields)
+    on the supplied data before relying on any of them.
+22. Texture chain (header → intermediate → payload) and PS4 surface layout.
+23. Static meshes, then materials; then skeletons and animation.
+24. Structured tags and the world/map graph.
 
-## Honest scope note
+## Scope note
 
-Upstream contains no engine and no gameplay code; mission scripts were
-server-side and are, per upstream, not recoverable from the client. A native
-runtime that *plays Destiny 1 content* therefore means re-implementing the
-engine's content formats and all gameplay behaviour. That is a multi-year
-effort for a team, not something this roadmap promises. What it does commit
-to is incremental, verified steps.
+No upstream contains an engine or gameplay code, and mission scripts were
+server-side. Getting the original game running on PC is the emulator route in
+`PC_ROUTE.md`, which is blocked on the executable. The native application in
+`src/` is an independent runtime and inspection tool; it does not run the
+original game.

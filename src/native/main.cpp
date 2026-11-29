@@ -153,6 +153,23 @@ int runPackageInfo(const Options& opt) {
     std::cout << "blocks by owning generation:";
     for (const auto& [gen, n] : generations) std::cout << std::format("  gen{}={}", gen, n);
     std::cout << "\n";
+    if (!pkg.namedTags().empty()) {
+        std::cout << "named tags:\n";
+        for (const as::NamedTag& t : pkg.namedTags()) {
+            std::cout << std::format("  0x{:08x}  class 0x{:08x}  {}\n", t.tag, t.classTag, t.name);
+        }
+    }
+    std::map<std::pair<int, int>, std::size_t> byClass;
+    for (const as::PackageEntry& e : pkg.entries()) {
+        if (e.size != 0) ++byClass[{e.type(), e.subtype()}];
+    }
+    std::cout << "entry classes (type:subtype):\n";
+    for (const auto& [cls, n] : byClass) {
+        const auto info = as::describeResourceClass(static_cast<std::uint8_t>(cls.first),
+                                                    static_cast<std::uint8_t>(cls.second));
+        std::cout << std::format("  {:>3}:{:<3} x{:<6} {}\n", cls.first, cls.second, n,
+                                 info.label ? info.label : "(no label)");
+    }
     std::vector<std::pair<std::size_t, std::uint32_t>> top;
     for (const auto& [tag, n] : classes) top.emplace_back(n, tag);
     std::sort(top.rbegin(), top.rend());

@@ -52,6 +52,15 @@ struct PackageBlock {
     bool compressed() const { return (flags & 1) != 0; }
 };
 
+// 0x44-byte named-tag (symbol) record: u32 tag, u32 class tag, char name[60].
+// Layout per upstream documentation; verified here by table SHA-1 and by the
+// tag's package id agreeing with the containing package on real data.
+struct NamedTag {
+    std::uint32_t tag = 0;
+    std::uint32_t classTag = 0;
+    std::string name;
+};
+
 inline constexpr std::uint32_t kLogicalBlockSize = 0x40000;
 
 // Tag <-> (package id, entry index), per the documented encoding.
@@ -100,6 +109,7 @@ public:
     const PackageHeader& header() const { return header_; }
     const std::vector<PackageEntry>& entries() const { return entries_; }
     const std::vector<PackageBlock>& blocks() const { return blocks_; }
+    const std::vector<NamedTag>& namedTags() const { return namedTags_; }
     const TableVerification& verification() const { return verification_; }
 
     // Reads the stored (possibly compressed) bytes of one block and checks
@@ -123,6 +133,7 @@ private:
     PackageHeader header_;
     std::vector<PackageEntry> entries_;
     std::vector<PackageBlock> blocks_;
+    std::vector<NamedTag> namedTags_;
     TableVerification verification_;
 };
 

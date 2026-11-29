@@ -84,6 +84,7 @@ bool Package::open(const std::filesystem::path& path, std::string& error) {
     path_ = path;
     entries_.clear();
     blocks_.clear();
+    namedTags_.clear();
     verification_ = {};
 
     std::error_code ec;
@@ -169,6 +170,19 @@ bool Package::open(const std::filesystem::path& path, std::string& error) {
         verification_.symbolTableHash = true;
     } else if (readAt(in, header_.symbols.offset, static_cast<std::size_t>(symbolBytes), buf)) {
         verification_.symbolTableHash = sha1(buf) == header_.symbols.sha1;
+        namedTags_.resize(header_.symbols.count);
+        for (std::size_t i = 0; i < namedTags_.size(); ++i) {
+            const std::byte* p = buf.data() + i * kSymbolRecordSize;
+            NamedTag& t = namedTags_[i];
+            t.tag = rd32(p);
+            t.classTag = rd32(p + 4);
+            for (std::size_t k = 8; k < kSymbolRecordSize; ++k) {
+                const char c = static_cast<char>(p[k]);
+                if (c == 0) break;
+                // Keep output printable whatever the file contains.
+                t.name.push_back(c >= 0x20 && c < 0x7F ? c : '?');
+            }
+        }
     }
     return true;
 }
