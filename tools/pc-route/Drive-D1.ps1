@@ -75,6 +75,12 @@ function Press-Mouse([uint32]$down, [uint32]$up) {
 }
 function Save-Shot([string]$name) {
     if (-not $OutDir) { throw 'shot: needs -OutDir' }
+    # The capture copies the screen where the game window sits. If another window is in front it
+    # would record that window instead (someone's chat, for instance), so skip the frame.
+    if ([PbDrive.W]::GetForegroundWindow() -ne $h) {
+        Write-Host "shot ${name}: skipped, the game window is not in front"
+        return
+    }
     New-Item -ItemType Directory -Force $OutDir | Out-Null
     $c = Get-Client
     $bmp = New-Object System.Drawing.Bitmap $c.W, $c.H

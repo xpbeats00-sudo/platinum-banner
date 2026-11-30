@@ -94,6 +94,18 @@ foreach ($index in $indexes) {
         Start-Sleep -Seconds 15
         if (Wait-State 'setup:orbit' $BootTimeoutSeconds) {
             $result.reached_orbit = $true
+            # The activity host prepares its lists before it listens (2.5 min for a cinematic's
+            # schedule). Launching earlier fails with "error connecting to bap" / "currant".
+            $hostDeadline = (Get-Date).AddSeconds(480)
+            $listening = $false
+            while (-not $listening -and (Get-Date) -lt $hostDeadline) {
+                $run = Get-RunFolder $session
+                $hostLog = if ($run) { Join-Path $run.FullName 'activity-host.log' } else { $null }
+                $listening = $hostLog -and (Test-Path -LiteralPath $hostLog) -and
+                    [bool](Select-String -LiteralPath $hostLog -Pattern 'activity-host listening' -Quiet)
+                if (-not $listening) { Start-Sleep -Seconds 3 }
+            }
+            if (-not $listening) { Write-Warning "activity host not listening after 480 s; launching anyway" }
             Start-Sleep -Seconds 10
             # News pop-ups (Enter confirms each; Esc backs out of anything a spare Enter opened).
             & $drive -OutDir $out -Steps 'key:Return', 'wait:4', 'key:Return', 'wait:4', 'key:Return', 'wait:4', 'key:Escape', 'wait:3', 'shot:1-orbit'
@@ -101,11 +113,13 @@ foreach ($index in $indexes) {
             $before = (Get-States).Count
             & $drive -OutDir $out -Steps 'click:1584,820', 'wait:3', 'key:Return', 'wait:2'
             $result.launched = $true
-            $shots = @(20, 60, 110, $WatchSeconds) | Where-Object { $_ -le $WatchSeconds } | Select-Object -Unique
+            # A frame at 20 s, 60 s, then every 45 s to the end of the watch.
+            $shots = @(20, 60) + @(for ($t = 105; $t -lt $WatchSeconds; $t += 45) { $t }) + @($WatchSeconds)
+            $shots = @($shots | Where-Object { $_ -le $WatchSeconds } | Select-Object -Unique)
             $elapsed = 0
             foreach ($t in $shots) {
                 Start-Sleep -Seconds ($t - $elapsed); $elapsed = $t
-                if (Get-Process shadps4 -ErrorAction SilentlyContinue) { & $drive -OutDir $out -Steps "shot:4-after-${t}s" }
+                if (Get-Process shadps4 -ErrorAction SilentlyContinue) { & $drive -OutDir $out -Steps ("shot:4-after-{0:000}s" -f $t) }
             }
             $states = Get-States
             $after = @($states | Select-Object -Skip $before)
@@ -115,7 +129,7 @@ foreach ($index in $indexes) {
         }
         $result.game_alive = [bool](Get-Process shadps4 -ErrorAction SilentlyContinue)
         # The game's own complaints (its log sink goes to the emulator log as Tty lines).
-        $msgs = @(Select-String -LiteralPath $emuLog -Pattern "error\.[a-z_]+|halt information|RELEASE_VHALT|is PUBLIC but not yet connected|\b(marionberry|turtle|baboon|weasel|bee|centipede|beaver)\b" -ErrorAction SilentlyContinue |
+        $msgs = @(Select-String -LiteralPath $emuLog -Pattern "error\.[a-z_]+|halt information|RELEASE_VHALT|is PUBLIC but not yet connected|cinematic_started|cinematic_finished|\b(marionberry|turtle|baboon|weasel|bee|centipede|beaver)\b" -ErrorAction SilentlyContinue |
             ForEach-Object { $_.Matches[0].Value } | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" })
         $result.game_messages = ($msgs -join '; ')
         $run = Get-RunFolder $session

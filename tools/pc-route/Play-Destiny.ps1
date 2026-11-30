@@ -58,6 +58,10 @@ $defaults = [ordered]@{
     quietLog           = $true
     # Measurement: log the emulator's draw-path cost once a second (D1_DRAW_STATS).
     drawStats          = $false
+    # The fork's rendering fixes that are off unless asked for: real occlusion queries, so glare
+    # and lens flares stop at walls (D1_OCCLUSION), and stencil clears that keep to the game's
+    # write mask, so the weapon sight's reticle draws (D1_STENCIL_CLEAR_MASK).
+    renderFixes        = $true
     audioSync          = $true     # audio paced by the sound device (fewer drops and crackles)
     carryOnAfterStall  = $true     # do not let the game halt itself after a long stall
     showFps            = $false
@@ -125,6 +129,8 @@ $session = [ordered]@{
     D1_MOUSE_INVERT_Y    = $(if ($settings.mouseInvertY) { '1' } else { '' })
     D1_FPS               = [string]$settings.frameRate
     D1_DRAW_STATS        = $(if ($settings.drawStats) { '1' } else { '' })
+    D1_OCCLUSION         = $(if ($settings.renderFixes) { '1' } else { '' })
+    D1_STENCIL_CLEAR_MASK = $(if ($settings.renderFixes) { '1' } else { '' })
     D1_AUDIO_SYNC        = $(if ($settings.audioSync) { '1' } else { '' })
     D1_HITCH_HALT        = $(if ($settings.carryOnAfterStall) { '0' } else { '' })
 }

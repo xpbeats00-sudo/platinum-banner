@@ -72,6 +72,8 @@ Results on this machine (build 56578, fork `73ef311` + patches 0001-0002, 1920 �
 | 168 | The Dark Within | hand-made world table | **entered world** (`activity:in_world`) | Same: map only. A player's frame shows first person, HUD and weapon at 60 fps. |
 | 166 | Restoration | generated world only | black screen, stuck in `activity:initial_slice_set_loading` | The client logs "Region 'PUB56.56' is PUBLIC but not yet connected": the mission starts in a public area and nothing hosts one. |
 | 166 | Restoration | generated world + public host + matchmaking stand-ins | black screen, same state | The public session now connects (the client joins it and is sent the area's list), but the host logs "serving no region records and no mission steps" and "bundles not started: no mission-script bridge yet". It needs the script bridge. |
+| 167 | The Speaker (cinematic) | generated world + `D1_AH_MISSION_STEPS` (`cine-speaker-steps.txt`) | **cinematic played** | Frames show the Speaker, his orb and the Guardian; the client reported the cinematic start (incident 2681). The session was stopped before its end, so the ending and return to orbit were not seen in this run. |
+| 186 | The Awoken (cinematic) | generated world + `D1_AH_MISSION_STEPS` (`cine-awoken-steps.txt`) | **entered world, then returned to orbit by itself** | States: `activity:in_world` > `cleanup` > `setup:orbit_loading`. Frames were not kept (another window was in front of the game). |
 | — | The Summoning Pits (strike, launched by hand) | today's session | "Searching for Guardians 1 / 3" forever | Matchmaking has nobody to return. |
 
 What this establishes:
@@ -85,6 +87,14 @@ What this establishes:
   which are set up on this machine.
 * In the world the engine ran about 66 updates a second here, so the frame-rate governor
   settled at 60 (menus: 110-120).
+
+Reported by the player during the cinematics, not yet investigated: some lighting glitches,
+glitches on characters' faces, freezes and stutter, and long loading before a cinematic.
+Measured alongside: the frame-rate governor fell to 40 during The Speaker ("70 ran at 45
+ticks/s"), and the activity host took 2.5 minutes to prepare a cinematic's lists before it would
+accept the launch (launching earlier gives "error connecting to bap" / "currant"; the survey
+runner now waits for the host). The fork's `D1_OCCLUSION` and `D1_STENCIL_CLEAR_MASK` fixes were
+off in these runs; the launcher now turns them on (`renderFixes`).
 
 An error seen during this work and its cause: "Could not connect to the Destiny servers …
 currant" appeared when the activity server had exited (a bad activity number passed by the
