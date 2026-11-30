@@ -18,6 +18,9 @@ param(
     [switch]$WhatIf,
     # Extra D1_KEY=VALUE settings for the stand-in servers (see Start-D1Game.ps1).
     [string[]]$ServerExtra = @(),
+    # Extra or overriding D1_KEY=VALUE options for the game runtime, for this start only (for
+    # measurements, e.g. D1_FPS=0 or D1_GPU_WAIT_YIELD=1). An empty value unsets the option.
+    [string[]]$RuntimeExtra = @(),
     # Session name (default play-<time>).
     [string]$Name = '',
     # What the stand-in services serve:
@@ -153,6 +156,10 @@ $sessionEnv = [ordered]@{
     D1_STENCIL_CLEAR_MASK = $(if ($settings.renderFixes) { '1' } else { '' })
     D1_AUDIO_SYNC        = $(if ($settings.audioSync) { '1' } else { '' })
     D1_HITCH_HALT        = $(if ($settings.carryOnAfterStall) { '0' } else { '' })
+}
+foreach ($pair in @($RuntimeExtra | ForEach-Object { $_ -split ',(?=[A-Z0-9_]+=)' } | Where-Object { $_ })) {
+    if ($pair -notmatch '^(D1_[A-Z0-9_]+)=(.*)$') { throw "RuntimeExtra must be D1_KEY=VALUE: $pair" }
+    $sessionEnv[$Matches[1]] = $Matches[2]
 }
 
 if ($WhatIf) {

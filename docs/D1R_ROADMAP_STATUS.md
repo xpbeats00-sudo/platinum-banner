@@ -38,6 +38,14 @@ READ_UNMAPPED" (the host could not decode one squad report). The last fight's st
 its squads to be cleared and holds rather than timing out, so if that evidence stays invalid
 "Clear out the Fallen" may not complete.
 
+**Played to the end by the owner, 2026-11-29 (session `play-20261129-202451`, started from
+`Destiny.exe`, keyboard prompts on, 120 fps target):** the Divide was passed without the crash
+of sessions `agr-1` and `agr-2`, and the companion made every push and each was taken: the Divide
+20:30:48, Dock 13 20:32:04, last squads zero 20:33:04, outro over 20:35:13, completed profile,
+scoreboard, phase 7 at 20:36:01. The owner's screenshot shows the ACTIVITY REWARDS screen (50
+kills, 15 precision kills, 2 deaths, CONTINUE). Not yet seen here: CONTINUE held, the reveal
+cinematic, the Tower. The Divide crash is therefore intermittent, not fixed: two of three runs.
+
 Changes for a hand-played run, 2026-11-29 (session `agr-2`; upstream's files are not modified):
 
 * **The lights step no longer waits for the player.** The launcher serves a staged copy of the
