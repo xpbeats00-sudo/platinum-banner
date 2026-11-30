@@ -1,0 +1,115 @@
+<#
+.SYNOPSIS
+  One-click PC launcher: starts the local stand-in servers and the original Destiny client in the
+  D1 Reimagined shadPS4 fork with PC settings (keyboard and mouse, window size, audio pacing).
+.DESCRIPTION
+  Settings live in gamedata\destiny-pc.json (created with defaults on first run; edit and relaunch).
+  Each launch:
+    * refuses to start if the game or its servers are already running;
+    * merges the display/network settings into the emulator's user\config.json (the emulator
+      rewrites that file on exit, so it is only edited while the emulator is not running);
+    * sets the fork's D1_* options for this session;
+    * runs Start-D1Game.ps1 under a fresh run name, which keeps upstream's containment checks.
+  In game: F10 opens the fork's video overlay (frame rate now, resolution for the next start);
+  F8 reloads user\input_config\d1-pc.ini after you edit key bindings.
+#>
+param(
+    # Print what would be applied and stop.
+    [switch]$WhatIf
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$emuDir = Join-Path $root 'build\shadps4'
+$settingsPath = Join-Path $root 'gamedata\destiny-pc.json'
+
+$defaults = [ordered]@{
+    windowWidth        = 1920
+    windowHeight       = 1080
+    # "Windowed", "Fullscreen" or "Fullscreen (Borderless)"
+    fullscreenMode     = 'Windowed'
+    # Keyboard and mouse layout (Destiny 2 style keys, mouse look, mouse in menus).
+    pcKeyboardAndMouse = $true
+    mouseLookSensitivity = ''      # empty = the fork's default
+    mouseAimSensitivity  = ''      # while aiming; empty = default
+    mouseInvertY       = $false
+    # Empty = the rate saved from the in-game F10 overlay (30 on first start). 0 = uncapped.
+    frameRate          = ''
+    audioSync          = $true     # audio paced by the sound device (fewer drops and crackles)
+    carryOnAfterStall  = $true     # do not let the game halt itself after a long stall
+    showFps            = $false
+    sessionMinutes     = 720
+}
+$settings = [ordered]@{}
+foreach ($k in $defaults.Keys) { $settings[$k] = $defaults[$k] }
+if (Test-Path -LiteralPath $settingsPath) {
+    $saved = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+    foreach ($k in $defaults.Keys) { if ($null -ne $saved.$k) { $settings[$k] = $saved.$k } }
+}
+# Rewrite so new options appear in an existing file.
+if (-not $WhatIf) {
+    New-Item -ItemType Directory -Force (Split-Path $settingsPath) | Out-Null
+    $settings | ConvertTo-Json | Set-Content -LiteralPath $settingsPath -Encoding utf8
+}
+if ($settings.fullscreenMode -notin 'Windowed', 'Fullscreen', 'Fullscreen (Borderless)') {
+    throw "fullscreenMode must be Windowed, Fullscreen or Fullscreen (Borderless) (in $settingsPath)"
+}
+
+$running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -in 'shadps4', 'd1-responder', 'shadnet-server', 'd1-activity-host' })
+if ($running.Count -and -not $WhatIf) {
+    throw "Already running: $(@($running | ForEach-Object { "$($_.ProcessName) ($($_.Id))" }) -join ', '). Close the game window first and wait a few seconds."
+}
+
+# -- emulator config ------------------------------------------------------------------------------
+$configPath = Join-Path $emuDir 'user\config.json'
+$config = if (Test-Path -LiteralPath $configPath) { Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+function Set-ConfigValue($obj, [string]$section, [string]$key, $value) {
+    if (-not $obj.PSObject.Properties[$section]) { $obj | Add-Member -NotePropertyName $section -NotePropertyValue ([pscustomobject]@{}) }
+    $s = $obj.$section
+    if ($s.PSObject.Properties[$key]) { $s.$key = $value } else { $s | Add-Member -NotePropertyName $key -NotePropertyValue $value }
+}
+$fullscreen = $settings.fullscreenMode -ne 'Windowed'
+$apply = @(
+    @('GPU', 'window_width', [int]$settings.windowWidth), @('GPU', 'window_height', [int]$settings.windowHeight),
+    @('GPU', 'full_screen', $fullscreen), @('GPU', 'full_screen_mode', [string]$settings.fullscreenMode),
+    @('General', 'show_fps_counter', [bool]$settings.showFps),
+    # The local stand-in services only; nothing may leave this PC.
+    @('General', 'shad_net_enabled', $true), @('General', 'shadnet_server', '127.0.0.1:31313'),
+    @('General', 'shadnet_webapi_server', 'http://127.0.0.1:31315'), @('General', 'connected_to_network', $true),
+    @('General', 'enable_upnp', $false), @('General', 'discord_rpc_enabled', $false),
+    # Much shorter loads after the first run.
+    @('Vulkan', 'pipeline_cache_enabled', $true)
+)
+foreach ($a in $apply) { Set-ConfigValue $config $a[0] $a[1] $a[2] }
+
+# -- per-session options the fork reads from the environment ---------------------------------------
+$session = [ordered]@{
+    D1_PC_LAYOUT         = $(if ($settings.pcKeyboardAndMouse) { '1' } else { '' })
+    D1_MOUSE_LOOK_SENS   = [string]$settings.mouseLookSensitivity
+    D1_MOUSE_ADS_SENS    = [string]$settings.mouseAimSensitivity
+    D1_MOUSE_INVERT_Y    = $(if ($settings.mouseInvertY) { '1' } else { '' })
+    D1_FPS               = [string]$settings.frameRate
+    D1_AUDIO_SYNC        = $(if ($settings.audioSync) { '1' } else { '' })
+    D1_HITCH_HALT        = $(if ($settings.carryOnAfterStall) { '0' } else { '' })
+}
+
+if ($WhatIf) {
+    "settings file: $settingsPath"
+    $settings.GetEnumerator() | ForEach-Object { '  {0,-22} {1}' -f $_.Key, $_.Value }
+    'emulator config changes:'
+    $apply | ForEach-Object { '  {0}.{1} = {2}' -f $_[0], $_[1], $_[2] }
+    'session options:'
+    $session.GetEnumerator() | ForEach-Object { '  {0,-20} {1}' -f $_.Key, $(if ($_.Value -eq '') { '(unset)' } else { $_.Value }) }
+    return
+}
+
+$config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $configPath -Encoding ascii
+foreach ($k in $session.Keys) {
+    if ($session[$k] -eq '') { Remove-Item -Path "env:$k" -ErrorAction SilentlyContinue } else { Set-Item -Path "env:$k" -Value $session[$k] }
+}
+
+$name = 'play-' + (Get-Date).ToString('yyyyMMdd-HHmmss')
+Write-Host "Starting the local servers and Destiny (session $name)..." -ForegroundColor Cyan
+Write-Host 'The game window opens in about half a minute. Close it to end the session.'
+Write-Host 'F10: frame rate and resolution.  F8: reload key bindings.  Settings: gamedata\destiny-pc.json'
+& (Join-Path $PSScriptRoot 'Start-D1Game.ps1') -Name $name -Minutes ([int]$settings.sessionMinutes)
+Write-Host 'Session ended; servers stopped.' -ForegroundColor Cyan

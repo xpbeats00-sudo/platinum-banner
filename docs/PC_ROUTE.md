@@ -43,6 +43,32 @@ What it took beyond upstream's documented inputs:
   `Start-D1Game.ps1` works around both without modifying the submodule.
 * Two `0xe06d7363` (C++ exception) lines are logged during sign-in; the run continues.
 
+## Playing it (PC edition of the emulated client)
+
+Double-click **`Play Destiny.cmd`** in the repository root. It runs
+`tools\pc-route\Play-Destiny.ps1`, which applies the settings in `gamedata\destiny-pc.json`
+(created on first run), turns on the fork's PC keyboard-and-mouse layout, audio pacing and
+stall tolerance, starts the servers and the game, and stops the servers when the game window
+closes. `-WhatIf` prints what it would apply without starting anything.
+
+| Setting | Default | Notes |
+|---|---|---|
+| `windowWidth` / `windowHeight` | 1920 × 1080 | window size |
+| `fullscreenMode` | `Windowed` | or `Fullscreen`, `Fullscreen (Borderless)` |
+| `pcKeyboardAndMouse` | true | fork's `D1_PC_LAYOUT`; a controller keeps working |
+| `mouseLookSensitivity`, `mouseAimSensitivity`, `mouseInvertY` | fork defaults | |
+| `frameRate` | empty | empty = the rate saved by the in-game F10 overlay; `0` = uncapped |
+| `audioSync`, `carryOnAfterStall`, `showFps`, `sessionMinutes` | true, true, false, 720 | |
+
+In game: **F10** opens the fork's video overlay (frame rate immediately; resolution for the
+next start). Keys (fork's `d1/PC-CONTROLS.md`): WASD move, mouse look, Space jump, Shift sprint,
+Ctrl crouch, left/right mouse fire/aim, R reload, E interact (hold), C melee, Q grenade, F super,
+1/2/wheel switch weapon, hold 3 heavy, Tab or M Ghost/Director, I character screen, Enter/Esc
+confirm/back in menus. Bindings are in `build\shadps4\user\input_config\d1-pc.ini` (F8 reloads).
+
+Not yet verified on this machine: a launch through `Play-Destiny.ps1` itself, the keyboard and
+mouse layout in play, and frame rates.
+
 Everything below this section was written before that run and describes the state at the time.
 
 ## What this route needs, and where this machine stands
