@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "pb/camera.h"
+#include "pb/procedural.h"
 #include "pb/renderer.h"
 #include "pb/world.h"
 
@@ -14,10 +15,12 @@ struct ViewResources {
     render::MeshHandle cube = render::kInvalidMesh;
     render::TextureHandle grid = render::kInvalidTexture;
     render::TextureHandle checker = render::kInvalidTexture;
+    // Real Destiny textures from the user's packages (optional); level surfaces cycle through them.
+    std::vector<render::TextureHandle> destiny;
 };
 
-// Creates the placeholder procedural textures and the cube mesh.
-ViewResources createViewResources(render::Renderer& renderer);
+// Creates the placeholder procedural textures and the cube mesh, plus GPU textures for `destiny`.
+ViewResources createViewResources(render::Renderer& renderer, const std::vector<Image>& destiny = {});
 
 struct ViewState {
     bool thirdPerson = false;

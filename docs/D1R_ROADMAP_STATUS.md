@@ -67,6 +67,26 @@ recorded about 16 minutes without it.
 | The Dark Within (mission 3) | starts (notes) | Map loads and can be walked; no mission logic. |
 | Everything else (other missions, strikes, raids, Crucible, patrols, vendors, quests) | not played | not played. Maps are known for 534 of 653 activities; mission logic needs scripts that are not publicly available (`docs/ACTIVITY_SURVEY.md`). |
 
+## The native engine (this project's own track, not on upstream's page)
+
+`Play Native Build.cmd` runs `platinum_banner.exe`, the project's own Win32 + Direct3D 12 engine.
+It is not Destiny: its level, weapons, enemies and mission are original placeholder content. Since
+2026-11-29 it dresses that level in **real Destiny textures decoded from the user's packages at
+start-up** (24 from the Tower's packages in about 2 s), with no emulator involved.
+
+What was verified on the supplied data (`platinum_banner --packages gamedata\packages --oodle DLL
+--textures N --out DIR`):
+
+| Fact (lizardpeter/destiny-1 spec, read as documentation) | Checked here |
+|---|---|
+| Texture2D header is class 32:1, 0x3C bytes, `0xBEEFCAFE` at +0x24 | 726 / 726 headers in the Tower packages |
+| The entry record's first word references the pixel data: 1:1 directly, or 65:1 then 5:1 | 30 direct, 696 through 65:1 → 5:1, all resolved |
+| GCN format in bits 4..9 of the u16 at +0x06 | BC1 390, BC3 144, BC5 135, BC4 31, RGBA 26 |
+| Tiling: 8 × 8 groups of blocks in Morton order, power-of-two padding | Exported images are unscrambled (Iron Banner banners, a Hive sigil, a candle flame, normal maps); data sizes equal the top mip level |
+
+Not yet: meshes (vertex and index buffers), materials, which texture belongs to which surface,
+and maps. Those would make it a walkable Destiny content viewer, still without Destiny gameplay.
+
 ## Order of work, following upstream's stated "next" items
 
 1. **Play mission 1 through by hand** with the new session and record which of the nine steps

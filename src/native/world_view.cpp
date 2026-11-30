@@ -42,12 +42,13 @@ Vec3 enemyColor(game::AiState s) {
 
 }  // namespace
 
-ViewResources createViewResources(render::Renderer& renderer) {
+ViewResources createViewResources(render::Renderer& renderer, const std::vector<Image>& destiny) {
     ViewResources r;
     r.cube = renderer.unitCube();
     // Placeholder procedural textures: 4 grid cells per texture, 8 checks.
     r.grid = renderer.createTexture(makeGrid(256, 4, 0xE8E8E8, 0x8A8A8A, 3));
     r.checker = renderer.createTexture(makeChecker(256, 8, 0xF0F0F0, 0xB8B8B8));
+    for (const Image& img : destiny) r.destiny.push_back(renderer.createTexture(img));
     return r;
 }
 
@@ -77,11 +78,18 @@ void buildDrawList(const game::GameWorld& world, const ViewResources& r, const V
     out.clear();
 
     // Level geometry.
+    std::size_t textured = 0;
     for (const game::LevelBox& b : world.level().boxes) {
         render::TextureHandle tex = render::kInvalidTexture;
         if (b.material == game::Material::Grid) tex = r.grid;
         else if (b.material == game::Material::Checker) tex = r.checker;
-        out.push_back(boxItem(r, b.box, b.color, tex, tex == render::kInvalidTexture ? 0.0f : 0.25f));
+        Vec3 color = b.color;
+        if (tex != render::kInvalidTexture && !r.destiny.empty()) {
+            // Real textures in place of the placeholder patterns, shown at their own colours.
+            tex = r.destiny[textured++ % r.destiny.size()];
+            color = {1, 1, 1};
+        }
+        out.push_back(boxItem(r, b.box, color, tex, tex == render::kInvalidTexture ? 0.0f : 0.25f));
     }
 
     // Objective marker: a pad on the area's floor and a tall beam.

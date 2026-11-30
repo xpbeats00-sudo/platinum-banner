@@ -48,7 +48,7 @@ intended shape of what does not exist yet. Sections are marked
 | 2 | Application lifecycle | `src/native` | IMPLEMENTED: CLI modes, settings, pause on focus loss, exit codes |
 | 3 | Rendering backend | `src/renderer` | IMPLEMENTED: D3D12, textures + mips, world-space mapping, capture |
 | 4 | Resource management | `src/renderer`, `src/assets` | PARTIAL: handle-based GPU resources; no streaming/eviction |
-| 5 | Asset loading | `src/assets` | PARTIAL: containers, entries, classes, tags, RIFF metadata; compressed data blocked |
+| 5 | Asset loading | `src/assets` | PARTIAL: containers, entries, classes, tags, RIFF metadata, language string tables, **PS4 Texture2D** (header, reference chain, untiling, BC1/3/4/5 and RGBA decoding) through the user-supplied Oodle runtime. Meshes, materials and maps not yet. |
 | 6 | World streaming | — | PLANNED |
 | 7 | Scene management | `pb_gameplay` `GameWorld` | IMPLEMENTED (one level at a time) |
 | 8 | Character movement | `pb/character.h` | IMPLEMENTED |

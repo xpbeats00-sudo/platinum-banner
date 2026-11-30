@@ -4,6 +4,7 @@ add_executable(platinum_banner
     app_paths.cpp
     package_commands.cpp
     world_view.cpp
+    destiny_textures.cpp
     game_app.cpp)
 target_link_libraries(platinum_banner PRIVATE
     pb_options pb_engine pb_assets pb_persistence pb_gameplay pb_platform pb_renderer pb_audio)

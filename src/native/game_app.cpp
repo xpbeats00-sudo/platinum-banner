@@ -25,6 +25,7 @@
 #include "pb/window.h"
 #include "pb/world.h"
 #include "world_view.h"
+#include "destiny_textures.h"
 
 namespace pb::app {
 namespace {
@@ -196,7 +197,7 @@ int runGame(const Options& opt) {
     rd.vsync = opt.vsync || settings.vsync;
     rd.debugLayer = opt.debugLayer;
     auto renderer = render::Renderer::create(rd);
-    const ViewResources res = createViewResources(*renderer);
+    const ViewResources res = createViewResources(*renderer, loadDestinyTextures(opt));
     std::unique_ptr<audio::AudioDevice> sound;
     SoundBank bank;
     if (!opt.mute && opt.smokeFrames < 0) {

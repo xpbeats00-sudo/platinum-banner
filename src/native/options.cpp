@@ -21,6 +21,9 @@ void printUsage() {
         "  --warp                   use the software (WARP) adapter\n"
         "  --debug-layer            enable the D3D12 debug layer if installed\n"
         "  --mute                   no sound\n"
+        "  --destiny-textures N     dress the level in N real Destiny textures decoded from YOUR\n"
+        "                           packages (needs --packages DIR and --oodle DLL; --name-filter\n"
+        "                           picks the packages, default ps4_city_tower)\n"
         "\n"
         "Automation:\n"
         "  --audio-test             play each placeholder effect once (exit 77 if no device)\n"
@@ -41,6 +44,9 @@ void printUsage() {
         "  --find-text TEXT         with --packages: search decoded entries for TEXT (UTF-8 and\n"
         "                           UTF-16LE) in the newest patch layers; prints package, entry,\n"
         "                           offset and surrounding bytes\n"
+        "  --textures N             with --packages: census of Texture2D headers (class 32:1), their\n"
+        "                           data references and formats; decode and write the first N as\n"
+        "                           BMP to --out DIR (needs --oodle for compressed data)\n"
         "  --find-string TEXT       with --packages: search decoded language string tables; prints\n"
         "                           each matching string with its parts (shift, format flag)\n"
         "  --name-filter STR        with --find-text/--find-string: only packages whose file name contains STR\n"
@@ -100,6 +106,8 @@ bool parseArgs(int argc, char** argv, Options& o) {
         PB_VALUE("--max-packages", o.maxPackages = std::atoll(v))
         PB_VALUE("--find-text", o.findText = v)
         PB_VALUE("--find-string", o.findString = v)
+        PB_VALUE("--textures", o.exportTextures = std::atoll(v))
+        PB_VALUE("--destiny-textures", o.destinyTextures = std::atoi(v))
         PB_VALUE("--name-filter", o.nameFilter = v)
         else {
             std::cerr << "unknown argument: " << a << "\n";

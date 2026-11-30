@@ -43,7 +43,9 @@ struct Options {
     std::filesystem::path audioReport;
     long long maxPackages = 0;
     std::string findText;       // --find-text: search decoded entries (UTF-8 and UTF-16LE)
-    std::string findString;     // --find-string: search DECODED language string tables
+    int destinyTextures = 0;        // --destiny-textures N: play mode with N real textures on the level
+    long long exportTextures = -1; // --textures N: census, and export N decoded textures as BMP
+    std::string findString;    // --find-string: search DECODED language string tables
     std::string nameFilter;    // --name-filter: only packages whose file name contains this
 };
 

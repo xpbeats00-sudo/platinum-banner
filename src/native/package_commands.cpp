@@ -16,6 +16,9 @@
 #include "pb/package.h"
 #include "pb/package_catalog.h"
 #include "pb/string_table.h"
+#include "pb/texture.h"
+#include "pb/texture_resolver.h"
+#include "pb/image.h"
 
 namespace pb::app {
 
@@ -86,6 +89,61 @@ int runFindText(const Options& opt, const pb::assets::PackageCatalog& catalog,
     }
     std::cout << std::format("find-text: {} packages, {} entries searched, {} unreadable, {} matches{}\n", packages,
                              entries, unreadable, hits, hits > 60 ? " (first 60 shown)" : "");
+    return 0;
+}
+
+// Texture census and export. Research aid: reads only, writes BMPs to --out.
+int runTextures(const Options& opt, const pb::assets::PackageCatalog& catalog,
+                pb::assets::BlockDecompressor* decompressor) {
+    namespace as = pb::assets;
+    as::TextureResolver textures(catalog, decompressor);
+    std::map<std::string, std::size_t> census;  // keyed counters
+    std::map<std::uint8_t, std::size_t> formats;
+    std::size_t headers = 0, resolved = 0, exported = 0, decodeFail = 0;
+    const std::size_t wanted = static_cast<std::size_t>(std::max<long long>(0, opt.exportTextures));
+    if (wanted > 0 && !opt.extractOut.empty()) std::filesystem::create_directories(opt.extractOut);
+    for (const as::PackageInfo* info : as::newestGenerations(catalog)) {
+        const std::string file = info->path.filename().string();
+        if (!opt.nameFilter.empty() && file.find(opt.nameFilter) == std::string::npos) continue;
+        as::Package pkg;
+        std::string err;
+        if (!pkg.open(info->path, err)) continue;
+        for (std::uint32_t e = 0; e < pkg.entries().size(); ++e) {
+            const as::PackageEntry& en = pkg.entries()[e];
+            if (en.size == 0 || en.type() != 32 || en.subtype() != 1) continue;
+            ++headers;
+            std::string why;
+            const auto r = textures.resolve(pkg, e, &why);
+            if (!r) {
+                ++census[why];
+                continue;
+            }
+            ++resolved;
+            ++census[r->chain];
+            ++formats[r->header.format];
+            const auto& h = r->header;
+            if (exported >= wanted || opt.extractOut.empty()) continue;
+            const auto linear = as::untilePs4(r->data, h.width, h.height, h.format);
+            const auto rgba = linear.empty() ? std::vector<std::uint8_t>{} : as::decodeToRgba(linear, h.width, h.height, h.format);
+            std::cout << std::format("{} entry {}: {}x{} {} (word 0x{:04x}) data {} bytes, depth {} array {} flags {:08x} {:08x} {:08x} [{}]{}\n",
+                                     file, e, h.width, h.height, as::gcnFormatName(h.format), h.formatWord, r->data.size(),
+                                     h.depth, h.arraySize, h.flags1, h.flags2, h.flags3, r->chain,
+                                     rgba.empty() ? "  not decoded" : "");
+            if (rgba.empty()) {
+                ++decodeFail;
+                continue;
+            }
+            const auto out = opt.extractOut / std::format("{:03}_{}_e{}_{}x{}_{}.bmp", exported, file.substr(0, file.size() - 4), e,
+                                                          h.width, h.height, as::gcnFormatName(h.format));
+            pb::writeBmp(out, rgba, h.width, h.height);
+            ++exported;
+        }
+    }
+    std::cout << std::format("textures: {} headers (class 32:1), {} resolved to their data, {} exported, {} not decoded\n",
+                             headers, resolved, exported, decodeFail);
+    for (const auto& [k, n] : census) std::cout << std::format("  {:>8}  {}\n", n, k);
+    std::cout << "formats:\n";
+    for (const auto& [f, n] : formats) std::cout << std::format("  {:>8}  {} ({})\n", n, as::gcnFormatName(f), f);
     return 0;
 }
 
@@ -202,13 +260,14 @@ int runFindString(const Options& opt, const pb::assets::PackageCatalog& catalog,
 int runPackageSummary(const Options& opt) {
     namespace as = pb::assets;
     const as::PackageCatalog catalog = as::PackageCatalog::scan(opt.packagesDir);
-    if (opt.findText.empty() && opt.findString.empty()) std::cout << catalog.summary();
+    if (opt.findText.empty() && opt.findString.empty() && opt.exportTextures < 0) std::cout << catalog.summary();
     if (catalog.packages().empty()) return 2;
     bool decFailed = false;
     auto decompressor = loadDecompressor(opt, decFailed);
     if (decFailed) return 2;
     if (!opt.findText.empty()) return runFindText(opt, catalog, decompressor.get());
     if (!opt.findString.empty()) return runFindString(opt, catalog, decompressor.get());
+    if (opt.exportTextures >= 0) return runTextures(opt, catalog, decompressor.get());
 
     if (!opt.catalogOut.empty()) {
         std::ofstream csv(opt.catalogOut, std::ios::trunc);
