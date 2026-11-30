@@ -61,11 +61,11 @@ $defaults = [ordered]@{
     promptIconCodes    = $false
     # Target frame rate: 10..1000, 0 = uncapped, empty = the rate saved from the in-game F10
     # overlay (the console's 30 if none was saved). The game is 30 fps on a console; higher rates
-    # use the fork's engine-clock patch. 60 is the default because it holds: in a cinematic the
-    # engine managed 45-94 updates a second here, so a 120 target was stepped down four times
-    # (to 40) by the fork's governor, each step a visible change of pace, while a 60 target
-    # changed once (to 50). Menus reach 110-120 if you set 120.
-    frameRate          = 60
+    # use the fork's engine-clock patch. 120 is the owner's choice (2026-11-29). Measured here:
+    # menus hold 110-120; in a cinematic the engine managed 45-94 updates a second and in the
+    # Breach fights 28-58, and the fork's governor then lowers the target step by step (a visible
+    # change of pace each time) and raises it again later. Change it in Destiny.exe > Settings.
+    frameRate          = 120
     # Log only what the tools read (game state lines, input, errors), written in the background.
     # false = the emulator's full synchronous log (one graphics warning alone was logged 114,762
     # times in a short session).

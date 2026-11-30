@@ -80,3 +80,18 @@ project folder, git-ignored). Seen on this machine:
 Not done, so the stage's acceptance is only partly met: the start-up is still performed by
 `Play-Destiny.ps1` and upstream's PowerShell scripts as a hidden child, so PowerShell 7 is still
 needed. The error dialogs were exercised only for the cancel and normal paths, not each message.
+
+### Settings (2026-11-29)
+
+`Destiny.exe` > Settings (`src/launcher/destiny_settings.cpp`, `bindings.cpp`): resolution, window
+mode, frame rate target (default now 120), frame rate display, rendering fixes, mouse look and aim
+sensitivity, inverted look, keyboard labels, and one key for each of 16 actions. It shows this PC's
+processor, graphics adapters and display. Saved to `gamedata\destiny-pc.json` and
+`build\shadps4\user\input_config\d1-pc.ini`; both apply at the next start.
+
+Seen: a key was captured and saved (melee to V); a key already in use swapped with the action
+that had it; F10 was refused; the files held the new values. Not yet seen: the changed keys
+working in the game. The 120 target is a target: measured here, menus hold 110-120, a cinematic
+ran 45-94 engine updates a second and the Breach fights 28-58, and the fork's governor lowers the
+target when the engine falls behind. The game draws on the RTX 5060, not the integrated adapter
+(emulator log, `GPU_Model`).

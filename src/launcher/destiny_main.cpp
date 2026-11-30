@@ -16,13 +16,15 @@
 #include <string>
 #include <vector>
 
+#include "destiny_settings.h"
 #include "pbl/session.h"
+#include "win_util.h"
 
 namespace {
 
 constexpr wchar_t kClass[] = L"PlatinumBannerDestinyLauncher";
 constexpr wchar_t kTitle[] = L"Destiny";
-constexpr int kIdOrbit = 101, kIdMission = 102, kIdCancel = 103;
+constexpr int kIdOrbit = 101, kIdMission = 102, kIdCancel = 103, kIdSettings = 104;
 constexpr UINT_PTR kTimer = 1;
 constexpr char kLabAddress[] = "10.77.0.2";
 
@@ -31,7 +33,7 @@ enum class Phase { Choose, Starting, Playing };
 struct App {
     std::wstring root;
     std::wstring logPath;
-    HWND window = nullptr, status = nullptr, detail = nullptr, orbit = nullptr, mission = nullptr, cancel = nullptr;
+    HWND window = nullptr, status = nullptr, detail = nullptr, orbit = nullptr, mission = nullptr, cancel = nullptr, settings = nullptr;
     HFONT titleFont = nullptr, textFont = nullptr;
     HANDLE job = nullptr, process = nullptr;
     Phase phase = Phase::Choose;
@@ -40,34 +42,10 @@ struct App {
     int exitCode = 0;
 } app;
 
-std::wstring widen(std::string_view s) {
-    if (s.empty()) return {};
-    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    std::wstring w(static_cast<size_t>(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
-    return w;
-}
-std::string narrow(std::wstring_view w) {
-    if (w.empty()) return {};
-    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    std::string s(static_cast<size_t>(n), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), n, nullptr, nullptr);
-    return s;
-}
-bool exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
-
-// Whole file as bytes (shared with writers); empty when it cannot be read.
-std::string readFile(const std::wstring& path) {
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                           OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return {};
-    std::string out;
-    char buf[65536];
-    DWORD got = 0;
-    while (ReadFile(f, buf, sizeof buf, &got, nullptr) && got) out.append(buf, got);
-    CloseHandle(f);
-    return out;
-}
+using pblw::exists;
+using pblw::narrow;
+using pblw::readFile;
+using pblw::widen;
 
 // The project folder: the nearest folder at or above the program that holds the start script.
 std::wstring findRoot() {
@@ -137,6 +115,7 @@ void setStatus(const wchar_t* line, const wchar_t* detail = L"") {
 void showChoice(bool choosing) {
     ShowWindow(app.orbit, choosing ? SW_SHOW : SW_HIDE);
     ShowWindow(app.mission, choosing ? SW_SHOW : SW_HIDE);
+    ShowWindow(app.settings, choosing ? SW_SHOW : SW_HIDE);
     ShowWindow(app.cancel, choosing ? SW_HIDE : SW_SHOW);
 }
 void fail(const std::wstring& text) {
@@ -286,6 +265,7 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_COMMAND:
         if (LOWORD(wp) == kIdOrbit) start(false);
         if (LOWORD(wp) == kIdMission) start(true);
+        if (LOWORD(wp) == kIdSettings) pbl_settings::open(w, app.root, app.textFont);
         if (LOWORD(wp) == kIdCancel) SendMessageW(w, WM_CLOSE, 0, 0);
         return 0;
     case WM_TIMER:
@@ -360,7 +340,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     wc.hbrBackground = CreateSolidBrush(RGB(18, 22, 30));
     RegisterClassW(&wc);
 
-    const int width = 520, height = 300;
+    const int width = 520, height = 320;
     const int x = (GetSystemMetrics(SM_CXSCREEN) - width) / 2, y = (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
     app.window = CreateWindowExW(0, kClass, kTitle, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, x, y, width, height,
                                  nullptr, nullptr, instance, nullptr);
@@ -374,6 +354,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     app.orbit = child(L"BUTTON", L"Play (orbit)", BS_DEFPUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 - 215, 176, 205, 40, kIdOrbit);
     app.mission = child(L"BUTTON", L"Mission 1: A Guardian Rises", BS_PUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 + 10, 176, 205, 40,
                         kIdMission);
+    app.settings = child(L"BUTTON", L"Settings", BS_PUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 - 60, 226, 120, 30, kIdSettings);
     app.cancel = child(L"BUTTON", L"Cancel", BS_PUSHBUTTON, cw / 2 - 60, 180, 120, 34, kIdCancel);
     ShowWindow(app.window, SW_SHOW);
 
@@ -389,6 +370,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (pbl_settings::preTranslate(msg)) continue;
+        if (pbl_settings::window() && IsDialogMessageW(pbl_settings::window(), &msg)) continue;
         if (!IsDialogMessageW(app.window, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);

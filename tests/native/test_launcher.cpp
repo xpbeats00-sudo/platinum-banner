@@ -5,6 +5,7 @@
 
 #include "pb_test.h"
 #include "pbl/json.h"
+#include "pbl/bindings.h"
 #include "pbl/session.h"
 
 using namespace pbl;
@@ -92,4 +93,30 @@ PB_TEST(launcher_last_lines_strip_colour_and_blanks) {
     PB_CHECK(lastLines("one\r\n\r\ntwo\n\x1b[31mthree\x1b[0m\n   \nfour", 2) == "three\nfour");
     PB_CHECK(lastLines("only", 5) == "only");
     PB_CHECK(lastLines("", 3).empty());
+}
+
+PB_TEST(launcher_bindings_round_trip_and_extras) {
+    auto keys = pbl::parseBindings("");
+    PB_CHECK(keys["forward"] == "w" && keys["super"] == "f" && keys.size() == pbl::bindActions().size());
+    keys["jump"] = "m";       // M is one of the layout's fixed extras (Ghost)
+    keys["melee"] = "v";
+    const std::string ini = pbl::writeBindingsIni(keys);
+    PB_CHECK(ini.find("cross = m    # pb:jump") != std::string::npos);
+    PB_CHECK(ini.find("touchpad_center = m\n") == std::string::npos);   // extra dropped: M now jumps
+    PB_CHECK(ini.find("triangle = 2\n") != std::string::npos);          // other extras stay
+    PB_CHECK(ini.find("l1 = f    # pb:super") != std::string::npos && ini.find("r1 = f    # pb:super") != std::string::npos);
+    const auto back = pbl::parseBindings(ini);
+    PB_CHECK(back == keys);
+    // An untagged file (the fork's own default) gives the defaults.
+    PB_CHECK(pbl::parseBindings("cross = x\nl3 = z  # sprint\n").at("jump") == "space");
+}
+
+PB_TEST(launcher_key_names_from_virtual_keys) {
+    PB_CHECK(pbl::keyNameFromVirtualKey('Q', false) == "q" && pbl::keyNameFromVirtualKey('7', false) == "7");
+    PB_CHECK(pbl::keyNameFromVirtualKey(0xA0, false) == "lshift" && pbl::keyNameFromVirtualKey(0xA1, false) == "rshift");
+    PB_CHECK(pbl::keyNameFromVirtualKey(0x11, true) == "rctrl" && pbl::keyNameFromVirtualKey(0x0D, true) == "kpenter");
+    PB_CHECK(pbl::keyNameFromVirtualKey(0x64, false) == "kp4" && pbl::keyNameFromVirtualKey(0x72, false) == "f3");
+    PB_CHECK(pbl::keyNameFromVirtualKey(0x1B, false).empty());   // Esc
+    PB_CHECK(pbl::keyNameFromVirtualKey(0x77, false).empty() && pbl::keyNameFromVirtualKey(0x79, false).empty());  // F8, F10
+    PB_CHECK(pbl::keyLabel("lshift") == "Left Shift" && pbl::keyLabel("q") == "Q" && pbl::keyLabel("kp4") == "Numpad 4");
 }
