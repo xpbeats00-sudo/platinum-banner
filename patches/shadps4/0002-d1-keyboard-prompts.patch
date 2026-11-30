@@ -33,10 +33,10 @@ index 39a1760f..cc4cbdd7 100644
  }
 diff --git a/src/core/d1_kbm_prompts.cpp b/src/core/d1_kbm_prompts.cpp
 new file mode 100644
-index 00000000..daf01077
+index 00000000..a0094838
 --- /dev/null
 +++ b/src/core/d1_kbm_prompts.cpp
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,417 @@
 +// SPDX-FileCopyrightText: Copyright 2026 Platinum Banner contributors
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
@@ -67,6 +67,7 @@ index 00000000..daf01077
 +#include <mutex>
 +#include <string>
 +#include <unordered_map>
++#include <vector>
 +
 +#ifdef _WIN32
 +#include <windows.h>
@@ -97,6 +98,13 @@ index 00000000..daf01077
 +constexpr size_t MaxLabels = 0x1F;
 +std::array<std::string, MaxLabels> g_labels;
 +std::array<std::string, MaxLabels> g_stored;
++// A button that is a string by itself (the L1 and R1 marks beside the menu tabs) is given one
++// glyph's width by the screen, and "[Q]" wrapped onto two lines there. Such a part gets the bare
++// label ("Q"). The bare forms are stored at indexes no label uses: g_bare[i] is the index of
++// label i's bare form (0 = none), g_is_bare marks those indexes so an icon whose own code happens
++// to be one of them is left alone.
++std::array<u8, MaxLabels> g_bare{};
++std::array<bool, MaxLabels> g_is_bare{};
 +bool g_debug = false;
 +
 +struct Done {
@@ -155,6 +163,51 @@ index 00000000..daf01077
 +    std::memcpy(part + 0x18, &none, sizeof none);
 +}
 +
++/// Marks the parts of every string that consists only of one-character parts (an icon, with or
++/// without its backing disc): the strings array is the table's field at +0x48, records of 0x10
++/// bytes {pointer to the first part, part count}.
++std::vector<bool> PartsOfIconOnlyStrings(const u8* d, u64 size, u64 first, u64 count) {
++    std::vector<bool> alone(count, false);
++    if (size < 0x60) {
++        return alone;
++    }
++    const u64 strings = Read<u64>(d + 0x48);
++    const s64 head = 0x50 + Read<s64>(d + 0x50);
++    if (strings == 0 || head < 4 || static_cast<u64>(head) + 16 > size) {
++        return alone;
++    }
++    if (Read<u32>(d + head - 4) != ArrayMarker || Read<u64>(d + head) != strings) {
++        return alone;
++    }
++    const u64 base = static_cast<u64>(head) + 16;
++    if (strings > (size - base) / 0x10) {
++        return alone;
++    }
++    for (u64 i = 0; i < strings; ++i) {
++        const u64 at = base + i * 0x10;
++        const u64 parts = Read<u64>(d + at + 8);
++        if (parts == 0 || parts > 2) {
++            continue;
++        }
++        const s64 offset = static_cast<s64>(at) + Read<s64>(d + at) - static_cast<s64>(first);
++        if (offset < 0 || offset % 0x20 != 0) {
++            continue;
++        }
++        const u64 index = static_cast<u64>(offset) / 0x20;
++        if (index + parts > count) {
++            continue;
++        }
++        bool single = true;
++        for (u64 k = 0; k < parts; ++k) {
++            single = single && Read<u16>(d + first + (index + k) * 0x20 + 0x14) == 1;
++        }
++        for (u64 k = 0; single && k < parts; ++k) {
++            alone[index + k] = true;
++        }
++    }
++    return alone;
++}
++
 +void PatchTable(u64 root) {
 +    if (root < 0x10000 || (root & 7) != 0) {
 +        return;
@@ -191,6 +244,7 @@ index 00000000..daf01077
 +        }
 +    }
 +    Done done{signature, 0, 0};
++    const std::vector<bool> alone = PartsOfIconOnlyStrings(d, size, first, count);
 +    int replaced = 0, icons = 0, repaired = 0;
 +    bool writable = true;
 +    for (u64 i = 0; i < count && writable; ++i) {
@@ -235,14 +289,14 @@ index 00000000..daf01077
 +        }
 +        ++icons;
 +        const size_t index = code - FirstIcon;
-+        if (index >= MaxLabels || g_stored[index].empty()) {
++        if (index >= MaxLabels || g_stored[index].empty() || g_is_bare[index]) {
 +            continue;
 +        }
 +        if (!Writable(part)) {
 +            writable = false;
 +            break;
 +        }
-+        done.witness_rel = Relabel(part, index);
++        done.witness_rel = Relabel(part, alone[i] && g_bare[index] != 0 ? g_bare[index] : index);
 +        done.witness = reinterpret_cast<u64>(part);
 +        ++replaced;
 +        // A face button is drawn as a coloured backing disc (U+E020, or U+E021) in the part
@@ -303,6 +357,33 @@ index 00000000..daf01077
 +    }
 +}
 +
++/// Gives every label a bare form at an index no label uses (see g_bare).
++void AssignBareForms() {
++    std::array<bool, MaxLabels> used{};
++    for (size_t i = 0; i < MaxLabels; ++i) {
++        used[i] = !g_labels[i].empty();
++    }
++    size_t free = 1; // index 0 means "none" in g_bare
++    for (size_t i = 0; i < MaxLabels; ++i) {
++        if (g_labels[i].size() < 3) {
++            continue;
++        }
++        while (free < MaxLabels && used[free]) {
++            ++free;
++        }
++        if (free >= MaxLabels) {
++            break;
++        }
++        used[free] = true;
++        g_is_bare[free] = true;
++        g_bare[i] = static_cast<u8>(free);
++        g_stored[free] = g_labels[i].substr(1, g_labels[i].size() - 2);
++        for (char& c : g_stored[free]) {
++            c = static_cast<char>(c - static_cast<char>(free + 1));
++        }
++    }
++}
++
 +void LoadLabels() {
 +    // The PC layout's keys for the pad buttons (d1/PC-CONTROLS.md). Only the icons whose button
 +    // is established are mapped by default.
@@ -317,6 +398,10 @@ index 00000000..daf01077
 +    SetLabel(0xE009, "C");   // R1
 +    // "<E018> Menu" is the orbit screen's OPTIONS prompt.
 +    SetLabel(0xE018, "I"); // Options
++    // "<E010> Rotate" on the character screen and "Use <E012> to move the arrows" in Screen
++    // Bounds: the right and the left stick.
++    SetLabel(0xE010, "Mouse");
++    SetLabel(0xE012, "WASD");
 +    const auto path =
 +        Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "input_config" / "d1-kbm-prompts.ini";
 +    std::ifstream file(path);
@@ -359,6 +444,7 @@ index 00000000..daf01077
 +        }
 +    } else {
 +        LoadLabels();
++        AssignBareForms();
 +    }
 +    const bool lookup = InstallD1Detour(LookupSite, LookupSpan, OnLookup);
 +    const bool payload = InstallD1Detour(PayloadSite, PayloadSpan, OnPayload);
