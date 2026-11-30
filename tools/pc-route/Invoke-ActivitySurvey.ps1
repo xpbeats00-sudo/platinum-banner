@@ -18,7 +18,9 @@
   powershell -File tools\pc-route\Invoke-ActivitySurvey.ps1 -Activities 166,164
 #>
 param(
-    [Parameter(Mandatory)][int[]]$Activities,
+    # Activity indexes. A string so that "164,168" survives `powershell -File` (which would
+    # otherwise hand an [int[]] parameter the single number 164168).
+    [Parameter(Mandatory)][string[]]$Activities,
     [int]$MenuActivity = 166,   # what the Director's Restoration node launches
     [int]$WatchSeconds = 150,
     # More D1_KEY=VALUE server settings for every run. {FIXTURES} and {OUT} are replaced with the
@@ -68,7 +70,10 @@ function Wait-State([string]$state, [int]$seconds) {
     $false
 }
 
-foreach ($index in $Activities) {
+$indexes = @($Activities | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | ForEach-Object { [int]$_ })
+$unknown = @($indexes | Where-Object { -not $names.ContainsKey($_) })
+if ($unknown.Count) { throw "Not an activity index: $($unknown -join ', ')" }
+foreach ($index in $indexes) {
     $info = $names[$index]
     $out = Join-Path $surveyDir "$index"
     New-Item -ItemType Directory -Force $out | Out-Null

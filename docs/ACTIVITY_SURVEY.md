@@ -55,10 +55,42 @@ Strikes and raids additionally need other players: the client matchmakes ("Searc
 Guardians 1 / 3") and the stand-in answers with an empty result, so a strike launched from the
 Director searches forever (seen here on The Summoning Pits). Upstream has not launched one.
 
-## Stage 2 — in game (not started)
+## Stage 2 — in game (started: 3 activities)
 
-Nothing beyond orbit, the Director and the strike search has been tried on this machine. To
-survey in game:
+`tools\pc-route\Invoke-ActivitySurvey.ps1 -Activities "164,168"` runs one full session per
+activity: it boots the game, clicks Set Destination > Earth > the Restoration node > LAUNCH
+(`Drive-D1.ps1`), has the stand-in serve the activity under test in Restoration's place
+(`D1_AH_ACTIVITY_REMAP`), then records the game's own state log, its messages and frames for
+150 s. Output: `gamedata\survey\<index>\` and `gamedata\survey\results.csv`. About six minutes
+per activity; it uses the mouse and keyboard throughout.
+
+Results on this machine (build 56578, fork `73ef311` + patches 0001-0002, 1920 × 1080):
+
+| # | Activity | Server settings | Result | Detail |
+|---|---|---|---|---|
+| 164 | A Guardian Rises | hand-made world table | **entered world** (`activity:in_world`) | The map loads and the Guardian can move and shoot. No enemies, objectives or progression: there is no mission script running. |
+| 168 | The Dark Within | hand-made world table | **entered world** (`activity:in_world`) | Same: map only. A player's frame shows first person, HUD and weapon at 60 fps. |
+| 166 | Restoration | generated world only | black screen, stuck in `activity:initial_slice_set_loading` | The client logs "Region 'PUB56.56' is PUBLIC but not yet connected": the mission starts in a public area and nothing hosts one. |
+| 166 | Restoration | generated world + public host + matchmaking stand-ins | black screen, same state | The public session now connects (the client joins it and is sent the area's list), but the host logs "serving no region records and no mission steps" and "bundles not started: no mission-script bridge yet". It needs the script bridge. |
+| — | The Summoning Pits (strike, launched by hand) | today's session | "Searching for Guardians 1 / 3" forever | Matchmaking has nobody to return. |
+
+What this establishes:
+
+* **A map can load and be walked without its mission** when the activity starts in a private
+  area and the stand-in has its world (two of two tried).
+* **An activity that starts in a public area does not load** with worlds alone, nor with the
+  public host added; upstream reached Restoration's spawn only with the script bridge running.
+* **No mission logic runs here at all.** That needs the restored scripts ("Fukugen Daihon"),
+  Blam Network's script host, Node, upstream's content bundle export and `d1-oracle`, none of
+  which are set up on this machine.
+* In the world the engine ran about 66 updates a second here, so the frame-rate governor
+  settled at 60 (menus: 110-120).
+
+An error seen during this work and its cause: "Could not connect to the Destiny servers …
+currant" appeared when the activity server had exited (a bad activity number passed by the
+survey script, since fixed). It means the client lost its activity host.
+
+To continue the survey:
 
 1. Serve the generated worlds (`D1_AH_WORLDS`, `D1_AH_WORLDS_ACTIVITIES=all`, with the public-host
    settings upstream's `full-game.env` pairs with them), without the script bridge.
