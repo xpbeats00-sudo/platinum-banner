@@ -51,10 +51,18 @@ if (-not $text.Contains($old)) { throw 'Upstream launcher changed: the openssl l
 
 # The copies live outside the repository, so point the repository-relative locations back at it.
 $env:D1_FIXTURES = Join-Path $upstream 'ps4\fixtures\56578'
+# Every location upstream's scripts look up, set here so that nothing depends on
+# %APPDATA%\d1reimagined\paths.json being found (a launch from Play Destiny.cmd failed with
+# "the D1 root folder is not set" although that file existed).
+$env:D1_ROOT = Join-Path $root 'gamedata\d1r-root'
+$env:D1_SHADPS4 = Join-Path $root 'build\shadps4'
+$env:D1_WORKSPACE = Join-Path $root 'gamedata\d1r-workspace'
+$env:D1_STAGING = Join-Path $env:D1_WORKSPACE 'cfw-staging'
+New-Item -ItemType Directory -Force (Join-Path $env:D1_ROOT 'tools'), $env:D1_STAGING | Out-Null
 
 # Upstream passes some server arguments (the TLS certificate paths, below the workspace) to
 # Start-Process unquoted, which breaks on a path with a space. Use the workspace's 8.3 short path.
-$ws = & (Join-Path $launcher 'D1Paths.ps1') Workspace
+$ws = $env:D1_WORKSPACE
 if ($ws -match ' ') {
     $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($ws).ShortPath
     if ($short -match ' ') { throw "Workspace path has a space and no 8.3 short name: $ws" }
