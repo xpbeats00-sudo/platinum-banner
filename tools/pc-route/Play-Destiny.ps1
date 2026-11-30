@@ -69,6 +69,15 @@ $defaults = [ordered]@{
     # Breach fights 28-58, and the fork's governor then lowers the target step by step (a visible
     # change of pace each time) and raises it again later. Change it in Destiny.exe > Settings.
     frameRate          = 120
+    # The quicker frame-rate guard (Platinum Banner patch 0004). While the game's own code runs
+    # fewer updates than the target, the game plays in slow motion. The fork's guard takes two or
+    # more seconds per step down and minutes to climb back; this one lowers the rate to what the
+    # PC holds within about half a second and tries higher again after 8 s.
+    smoothFrameRate    = $true
+    # The lowest rate the guard holds. Under it the game slows down instead of dropping frames.
+    # The console's rate is 30; 20 keeps real time in the heaviest scenes measured here (21-28
+    # updates a second in the Breach fights).
+    minimumFrameRate   = 20
     # Log only what the tools read (game state lines, input, errors), written in the background.
     # false = the emulator's full synchronous log (one graphics warning alone was logged 114,762
     # times in a short session).
@@ -151,6 +160,8 @@ $sessionEnv = [ordered]@{
     D1_KBM_PROMPTS_DEBUG = $(if ($settings.promptIconCodes) { '1' } else { '' })
     D1_MOUSE_INVERT_Y    = $(if ($settings.mouseInvertY) { '1' } else { '' })
     D1_FPS               = [string]$settings.frameRate
+    D1_FPS_FAST_GUARD    = $(if ($settings.smoothFrameRate) { '1' } else { '' })
+    D1_FPS_FLOOR         = $(if ($settings.smoothFrameRate) { [string]$settings.minimumFrameRate } else { '' })
     D1_DRAW_STATS        = $(if ($settings.drawStats) { '1' } else { '' })
     D1_OCCLUSION         = $(if ($settings.renderFixes) { '1' } else { '' })
     D1_STENCIL_CLEAR_MASK = $(if ($settings.renderFixes) { '1' } else { '' })

@@ -276,3 +276,28 @@ looked stuck until pressed again. Patch `0003-d1-keys-through-overlay.patch`: wi
 key and mouse presses pass to the game unless the F10 Video panel is open or an overlay is taking
 text. Same test, patched: 4 of 4 "passed to the game". `D1_OVERLAY_KEYS=1` restores the old
 behaviour. Not yet confirmed by the owner in a fight.
+
+## Slow motion at high frame-rate targets (patch 0004, 2026-11-29)
+
+The game's clock ticks at the held rate. When the engine takes fewer ticks than that, game time
+runs slow by the same ratio: slow motion. The fork's guard looks once a second, needs two slow
+seconds, steps down, and climbs a fifth every 30 s; from a 120 target the owner's fights went
+120 -> 70 -> 40 -> 30 with seconds of slow motion at each step.
+
+Patch `0004-d1-fast-rate-guard.patch` (`D1_FPS_FAST_GUARD=1`, `D1_FPS_FLOOR=N`; launcher settings
+`smoothFrameRate`, `minimumFrameRate`, default on and 20): samples four times a second, lowers the
+rate to 96% of what the engine achieved after about half a second, ignores stalls, and tries an
+eighth higher after 8 s at real time. It logs how far game time fell behind.
+
+Measured with `Measure-Performance.ps1` (mission 1's opening, 170 s, 120 target): game time fell
+0.41-0.86 s behind in each 30 s of play (1.4-2.9%), with the rate moving between 28 and 64.
+The old guard was not measured the same way (it has no such log line).
+
+What this does not change is how many updates the PC achieves. In that scene the engine held
+28-64 a second while the graphics card was at 22-29% load, the GPU command thread at 52-56% of a
+core (peak 100%) and the four game job threads at about 9% each. Tried and without a measurable
+effect in one run each: a 1 ms Windows timer for the process (the option's log line was not seen,
+so it may not have applied; the patch was removed) and keeping the process on the performance
+cores (28-64 against 32-64). Reading: the game and the GPU command thread take turns within a
+frame, so neither is saturated but their times add up; raising the rate means making the draw
+path cheaper. Upstream reports 34-38 fps in busy gameplay.
