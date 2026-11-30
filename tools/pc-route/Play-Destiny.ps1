@@ -185,8 +185,21 @@ if ($Session -eq 'guardian-rises') {
     New-Item -ItemType Directory -Force (Join-Path $stage 'sensor-cache') | Out-Null
     $sessionArgs.Profile = Join-Path $ch 'profile-tutorial-t.bin'
     $sessionArgs.UnlockFlags = '98,308,419,440,834,2668,3391,5021,5998,6029,433,2539,2549,3558,3587,3520,3527,3531,3533,3534,3535,3536,3544,3568,3594,3595,305,2669,2670,3389'
+    # A staged copy of the schedule and its lists (upstream's submodule stays untouched) with one
+    # change: the "lights" step. Upstream arms that trigger 35 s after the dark room is entered and
+    # then waits up to 900 s for the player to walk into it. A person who is already past the spot
+    # never reports it, so the mission stood still (session agr-1, 2026-11-29). Here the step goes
+    # ahead by itself 25 s after it is armed.
+    $missionStage = Join-Path $stage 'mission'
+    if (Test-Path -LiteralPath $missionStage) { Remove-Item -LiteralPath $missionStage -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $fx 'mission') -Destination $missionStage -Recurse
+    $steps = Join-Path $missionStage 'agr-steps-divide-waves.txt'
+    $stepText = [IO.File]::ReadAllText($steps)
+    $lightsStep = '^0xfc0e45a3/0x1d/120|900'
+    if (-not $stepText.Contains($lightsStep)) { throw "The lights step was not found in $steps (upstream's schedule changed?)" }
+    [IO.File]::WriteAllText($steps, $stepText.Replace($lightsStep, '^0xfc0e45a3/0x1d/120|25'))
     $ServerExtra = @(
-        "D1_AH_MISSION_STEPS=$fx\mission\agr-steps-divide-waves.txt",
+        "D1_AH_MISSION_STEPS=$steps",
         'D1_AH_SENSOR_AUTHORITY=3,1,0',
         "D1_AH_CONTROL_FILE=$stage\ah-control.txt",
         "D1_INVENTORY=$ch\inventory-tutorial",
@@ -203,6 +216,15 @@ if ($Session -eq 'guardian-rises') {
     foreach ($f in 'profile-push.bin', 'profile-push.item', 'profile-push.soid') {
         Remove-Item -LiteralPath (Join-Path $stage $f) -Force -ErrorAction SilentlyContinue
     }
+    Remove-Item -LiteralPath (Join-Path $stage 'ah-control.txt') -Force -ErrorAction SilentlyContinue
+    # The end of the mission: XP, completion, the ship, the scoreboard and the post-game screens are
+    # pushed by a background companion at the moments upstream's unattended route pushes them.
+    $shell = (Get-Process -Id $PID).Path
+    Start-Process -FilePath $shell -WindowStyle Hidden -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'Watch-GuardianRises.ps1')`"",
+        '-Name', $name, '-Fixtures', "`"$fx`"", '-Staging', "`"$stage`"",
+        '-BootRoot', "`"$(Join-Path $root 'gamedata\d1r-workspace\cfw-staging\contained-boot')`""
+    ) | Out-Null
 }
 Write-Host "Starting the local servers and Destiny (session $name)..." -ForegroundColor Cyan
 Write-Host 'The game window opens in about half a minute. Close it to end the session.'

@@ -38,6 +38,18 @@ READ_UNMAPPED" (the host could not decode one squad report). The last fight's st
 its squads to be cleared and holds rather than timing out, so if that evidence stays invalid
 "Clear out the Fallen" may not complete.
 
+Changes for a hand-played run, 2026-11-29 (session `agr-2`; upstream's files are not modified):
+
+* **The lights step no longer waits for the player.** The launcher serves a staged copy of the
+  schedule in which that trigger's fallback is 25 s instead of 900 s. Seen in the server log:
+  "OnTrigger { ... index: 120, timeout: 25s }", 36 steps loaded, the client entered the mission.
+* **The end of the mission is pushed for a person, not only for the unattended route.**
+  `tools/pc-route/Watch-GuardianRises.ps1` reads the activity server's log and makes the pushes of
+  upstream's `postgame5.sh` at the same moments (XP 0 at the Divide, XP 900 at Dock 13; after the
+  outro the completed profile with the Arcadia, then the scoreboard and phase 7). Checked only
+  against a synthetic log so far: all five pushes were made in order and taken. **Not yet seen in
+  the game**: nobody has played past the Divide here.
+
 Server start-up for this schedule: 5 s here with the native codec (`fastServerStart`); upstream
 recorded about 16 minutes without it.
 
