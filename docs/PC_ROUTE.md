@@ -301,3 +301,19 @@ so it may not have applied; the patch was removed) and keeping the process on th
 cores (28-64 against 32-64). Reading: the game and the GPU command thread take turns within a
 frame, so neither is saturated but their times add up; raising the rate means making the draw
 path cheaper. Upstream reports 34-38 fps in busy gameplay.
+
+## The rate chase, and the clock that follows the engine (patch 0005, 2026-11-29)
+
+The owner still saw the Guardian move at "half speed". Their live session showed both guards'
+flaw: "50 ran at 38; 36 ran at 32; 30 ran at 28; 26 ran at 22; 21 ran at 18" and the game held
+at the new floor of 20 with the GPU command thread only 31-35% in draw calls. The engine takes
+10-15% fewer ticks than whatever rate is held, so lowering the rate to what was achieved never
+catches up; it only lowers the frame rate, down to the floor, with the game still slow.
+
+Patch `0005-d1-clock-follows-engine.patch` (`D1_FPS_FAST_GUARD=2`, the launcher's default with
+`smoothFrameRate`): the pacing keeps the setting, and the clock's tick length and ticks a second
+are set from the ticks taken in the last second. **Compiles; not linked, not run:** the game was
+open. Unknown until it runs: whether the engine accepts a clock that differs from its pacing.
+
+`tools/pc-route/measure_speed.py` reads the Guardian's position with upstream's read-only reader
+and prints metres a second beside the held rate, to check movement speed directly.

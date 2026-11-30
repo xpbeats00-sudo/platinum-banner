@@ -92,6 +92,8 @@ $defaults = [ordered]@{
     # The console's rate is 30; 20 keeps real time in the heaviest scenes measured here (21-28
     # updates a second in the Breach fights).
     minimumFrameRate   = 20
+    # (With patch 0005 the frame-rate target is no longer lowered at all: this is only the point
+    # under which the game slows down instead of taking longer time steps.)
     # Log only what the tools read (game state lines, input, errors), written in the background.
     # false = the emulator's full synchronous log (one graphics warning alone was logged 114,762
     # times in a short session).
@@ -174,7 +176,8 @@ $sessionEnv = [ordered]@{
     D1_KBM_PROMPTS_DEBUG = $(if ($settings.promptIconCodes) { '1' } else { '' })
     D1_MOUSE_INVERT_Y    = $(if ($settings.mouseInvertY) { '1' } else { '' })
     D1_FPS               = [string]$settings.frameRate
-    D1_FPS_FAST_GUARD    = $(if ($settings.smoothFrameRate) { '1' } else { '' })
+    # 2 = the clock follows the engine (patch 0005); 1 = the quicker guard of patch 0004.
+    D1_FPS_FAST_GUARD    = $(if ($settings.smoothFrameRate) { '2' } else { '' })
     D1_FPS_FLOOR         = $(if ($settings.smoothFrameRate) { [string]$settings.minimumFrameRate } else { '' })
     D1_DRAW_STATS        = $(if ($settings.drawStats) { '1' } else { '' })
     D1_OCCLUSION         = $(if ($settings.renderFixes) { '1' } else { '' })
