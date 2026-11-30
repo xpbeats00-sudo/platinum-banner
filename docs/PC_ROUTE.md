@@ -66,8 +66,10 @@ Ctrl crouch, left/right mouse fire/aim, R reload, E interact (hold), C melee, Q 
 1/2/wheel switch weapon, hold 3 heavy, Tab or M Ghost/Director, I character screen, Enter/Esc
 confirm/back in menus. Bindings are in `build\shadps4\user\input_config\d1-pc.ini` (F8 reloads).
 
-Not yet verified on this machine: a launch through `Play-Destiny.ps1` itself, the keyboard and
-mouse layout in play, and frame rates.
+Verified on this machine (session `play-20261129-160117`): a launch through
+`Play Destiny.cmd` reaches `setup:orbit` in a 1920 × 1080 window; the log shows the PC layout
+loaded (`D1 PC layout: ...d1-pc.ini`) and the hitch detector in report-only mode. Not yet
+verified: the keyboard and mouse layout in actual play, frame rates, fullscreen modes.
 
 Everything below this section was written before that run and describes the state at the time.
 
