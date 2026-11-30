@@ -34,7 +34,11 @@ $defaults = [ordered]@{
     mouseInvertY       = $false
     # Menus: only the game's own circle cursor is shown; the Windows pointer is hidden over the game.
     hideSystemCursor   = $true
-    menuCursorSpeed    = ''        # empty = the fork's default (1)
+    menuCursorSpeed    = ''        # empty = the fork's default (1); unused when the cursor follows the pointer
+    # The circle sits exactly where the mouse pointer is (Platinum Banner patch 0001). false = the
+    # fork's original behaviour: the circle moves by the mouse's travel.
+    menuCursorFollowsPointer = $true
+    menuCursorSpace    = ''        # WxH of the game's cursor coordinates; empty = detect
     # Empty = the rate saved from the in-game F10 overlay (30 on first start). 0 = uncapped.
     frameRate          = ''
     audioSync          = $true     # audio paced by the sound device (fewer drops and crackles)
@@ -92,6 +96,8 @@ $session = [ordered]@{
     D1_MOUSE_LOOK_SENS   = [string]$settings.mouseLookSensitivity
     D1_MOUSE_ADS_SENS    = [string]$settings.mouseAimSensitivity
     D1_MOUSE_SENS        = [string]$settings.menuCursorSpeed
+    D1_MOUSE_CURSOR_ABS  = $(if ($settings.menuCursorFollowsPointer) { '1' } else { '' })
+    D1_MOUSE_CURSOR_SPACE = [string]$settings.menuCursorSpace
     D1_MOUSE_INVERT_Y    = $(if ($settings.mouseInvertY) { '1' } else { '' })
     D1_FPS               = [string]$settings.frameRate
     D1_AUDIO_SYNC        = $(if ($settings.audioSync) { '1' } else { '' })

@@ -60,6 +60,24 @@ closes. `-WhatIf` prints what it would apply without starting anything.
 | `frameRate` | empty | empty = the rate saved by the in-game F10 overlay; `0` = uncapped |
 | `audioSync`, `carryOnAfterStall`, `showFps`, `sessionMinutes` | true, true, false, 720 | |
 
+### Platinum Banner changes to the emulator
+
+The submodule stays pinned and unmodified. Our changes are patch files in `patches\shadps4\`,
+applied by `tools\build-shadps4.ps1` for the duration of the build and reverted afterwards
+(`-NoPatches` builds upstream's source as it is; `build\shadps4\applied-patches.txt` lists what
+the current binary contains).
+
+| Patch | What it does | Verified |
+|---|---|---|
+| `0001-d1-absolute-menu-cursor` | `D1_MOUSE_CURSOR_ABS=1`: the menu's circle cursor is placed where the mouse pointer is, instead of being moved by the mouse's travel (upstream), so the two cannot drift apart. The launcher also hides the Windows pointer over the game. | Cursor space measured as 1920 × 1080 (centre 960, 540). On the orbit screen three pointer positions gave circle centres within about 26 px; the residual is the game's own menu parallax. A pop-up dialog showed about 100 px in one sample. |
+
+Settings: `menuCursorFollowsPointer` (default true), `hideSystemCursor` (default true),
+`menuCursorSpace` (empty = detect), `menuCursorSpeed` (only when following is off).
+
+Not done: keyboard and mouse button prompts in place of the PlayStation icons. The executable
+has no keyboard-prompt strings (only the console's on-screen keyboard), and upstream has not
+attempted it; it needs research into how the interface picks its button icons.
+
 In game: **F10** opens the fork's video overlay (frame rate immediately; resolution for the
 next start). Keys (fork's `d1/PC-CONTROLS.md`): WASD move, mouse look, Space jump, Shift sprint,
 Ctrl crouch, left/right mouse fire/aim, R reload, E interact (hold), C melee, Q grenade, F super,
