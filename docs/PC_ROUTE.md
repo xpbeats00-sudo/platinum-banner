@@ -265,3 +265,14 @@ width); cross is labelled Enter everywhere, so the layout screen says "[Enter] J
 have no key in menus (the right mouse button is circle there); sticks, d-pad, L3/R3 and the
 touchpad keep their icons; the CONTINUE hold button and the controller diagrams are graphics, not
 text, and are untouched.
+
+## Keys dropped around mouse clicks (patch 0003, 2026-11-29)
+
+Report: moving and shooting together did not work; a key had to be pressed again. Cause, seen with
+`tools\pc-route\Test-KeysWhileFiring.ps1 -OldBehaviour`: after a mouse click the runtime's overlay
+layer (ImGui) reported that it wanted the keyboard, and the window code then kept the next key
+presses from the game (4 of 4 keys logged "kept from the game"). Releases were never kept, so a key
+looked stuck until pressed again. Patch `0003-d1-keys-through-overlay.patch`: with the PC layout,
+key and mouse presses pass to the game unless the F10 Video panel is open or an overlay is taking
+text. Same test, patched: 4 of 4 "passed to the game". `D1_OVERLAY_KEYS=1` restores the old
+behaviour. Not yet confirmed by the owner in a fight.
