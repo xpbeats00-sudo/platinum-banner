@@ -187,6 +187,7 @@ bool save() {
     // The bindings file lives in the runtime's folder, which exists once the runtime is built.
     if (pblw::exists(s.root + L"\\build\\shadps4\\user\\input_config")) {
         ok = pblw::writeFile(bindingsPath(), pbl::writeBindingsIni(s.keys)) && ok;
+        ok = pblw::writeFile(s.root + L"\\build\\shadps4\\user\\input_config\\d1-kbm-prompts.ini", pbl::writePromptLabelsIni(s.keys)) && ok;
     }
     if (!ok) MessageBoxW(s.window, L"The settings could not be written.", L"Settings", MB_OK | MB_ICONERROR);
     return ok;

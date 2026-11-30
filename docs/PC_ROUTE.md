@@ -251,3 +251,17 @@ No boot has been attempted, and none can be until those inputs exist.
 The native runtime and package reader in `src/` remain useful as an
 independent inspection and verification tool for your data. They do not run
 the game and are not a substitute for this route.
+
+## Key labels, corrected 2026-11-29
+
+The owner's screenshot of Settings > Button Layout named the four shoulder icons: Shoot is U+E006
+(R2), Aim Down Sights U+E007 (L2), Grenade U+E008 (L1), Melee U+E009 (R1). Patch 0002 had them the
+other way round. Now: E006 LMB, E007 RMB, E008 Q, E009 C; seen on the character screen (tabs
+"[Q]" and "[C]", "[RMB] Show Damage Types"). `Destiny.exe` > Settings writes
+`user\input_config\d1-kbm-prompts.ini` so the labels follow the chosen keys.
+
+Still wrong or missing: the tab labels wrap onto two lines (the game gives the icon one glyph's
+width); cross is labelled Enter everywhere, so the layout screen says "[Enter] Jump"; L2 and R2
+have no key in menus (the right mouse button is circle there); sticks, d-pad, L3/R3 and the
+touchpad keep their icons; the CONTINUE hold button and the controller diagrams are graphics, not
+text, and are untouched.

@@ -120,3 +120,15 @@ PB_TEST(launcher_key_names_from_virtual_keys) {
     PB_CHECK(pbl::keyNameFromVirtualKey(0x77, false).empty() && pbl::keyNameFromVirtualKey(0x79, false).empty());  // F8, F10
     PB_CHECK(pbl::keyLabel("lshift") == "Left Shift" && pbl::keyLabel("q") == "Q" && pbl::keyLabel("kp4") == "Numpad 4");
 }
+
+PB_TEST(launcher_prompt_labels_follow_bindings) {
+    auto keys = pbl::parseBindings("");
+    keys["melee"] = "v";
+    keys["grenade"] = "lshift";
+    const std::string ini = pbl::writePromptLabelsIni(keys);
+    PB_CHECK(ini.find("E009=V\n") != std::string::npos && ini.find("E008=Left Shift\n") != std::string::npos);
+    PB_CHECK(ini.find("E006=LMB\n") != std::string::npos && ini.find("E007=RMB\n") != std::string::npos);
+    PB_CHECK(ini.find("E000=Enter\n") != std::string::npos && ini.find("E002=R\n") != std::string::npos);
+    keys["reload"] = "lbracket";   // its label is "[", which the game layer cannot show inside [ ]
+    PB_CHECK(pbl::writePromptLabelsIni(keys).find("E002=\n") != std::string::npos);
+}

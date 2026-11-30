@@ -114,6 +114,31 @@ std::string writeBindingsIni(const std::map<std::string, std::string>& keys) {
     return out;
 }
 
+std::string writePromptLabelsIni(const std::map<std::string, std::string>& keys) {
+    const auto key = [&](const char* id) {
+        const auto it = keys.find(id);
+        std::string label = keyLabel(it != keys.end() && !it->second.empty() ? it->second : "");
+        // The game layer shows printable ASCII only; anything else leaves the icon alone.
+        for (char c : label) {
+            if (c < 0x20 || c > 0x7E || c == '[' || c == ']') return std::string{};
+        }
+        return label;
+    };
+    // Icon codes measured on build 56578 (Settings > Button Layout names each control). Cross and
+    // circle stay Enter and Esc: that is what they are in every menu, where most prompts appear.
+    std::string out =
+        "# Keyboard labels for the game's button icons. Written by Destiny.exe (Settings) from the\n"
+        "# key bindings; an empty value leaves that icon as the game draws it.\n"
+        "E000=Enter\nE001=Esc\n";
+    out += "E002=" + key("reload") + "\n";     // square
+    out += "E003=" + key("switch") + "\n";     // triangle
+    out += "E006=LMB\nE007=RMB\n";             // R2 fire, L2 aim: the mouse buttons in play
+    out += "E008=" + key("grenade") + "\n";    // L1
+    out += "E009=" + key("melee") + "\n";      // R1
+    out += "E018=" + key("character") + "\n";  // Options
+    return out;
+}
+
 std::string keyNameFromVirtualKey(unsigned vk, bool extended) {
     if (vk >= 'A' && vk <= 'Z') return std::string(1, static_cast<char>(vk - 'A' + 'a'));
     if (vk >= '0' && vk <= '9') return std::string(1, static_cast<char>(vk));

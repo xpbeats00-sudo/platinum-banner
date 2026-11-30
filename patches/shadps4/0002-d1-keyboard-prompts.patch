@@ -310,11 +310,11 @@ index 00000000..daf01077
 +    SetLabel(0xE001, "Esc");   // circle
 +    SetLabel(0xE002, "R");     // square
 +    SetLabel(0xE003, "1");     // triangle
-+    // "Swap L2 and R2 with L1 and R1" is "<E008> <E009> ... <E007> <E006>" in another language.
-+    SetLabel(0xE006, "C");   // R1
-+    SetLabel(0xE007, "Q");   // L1
-+    SetLabel(0xE008, "RMB"); // L2
-+    SetLabel(0xE009, "LMB"); // R2
++    // Settings > Button Layout names them: Shoot E006, Aim Down Sights E007, Grenade E008, Melee E009.
++    SetLabel(0xE006, "LMB"); // R2
++    SetLabel(0xE007, "RMB"); // L2
++    SetLabel(0xE008, "Q");   // L1
++    SetLabel(0xE009, "C");   // R1
 +    // "<E018> Menu" is the orbit screen's OPTIONS prompt.
 +    SetLabel(0xE018, "I"); // Options
 +    const auto path =

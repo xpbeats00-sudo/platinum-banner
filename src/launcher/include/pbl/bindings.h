@@ -28,6 +28,10 @@ std::map<std::string, std::string> parseBindings(std::string_view ini);
 // extra keys (2, `, mouse wheel, M, Enter, numpad) are left out when a binding uses the same key.
 std::string writeBindingsIni(const std::map<std::string, std::string>& keys);
 
+// user\input_config\d1-kbm-prompts.ini: the labels shown in place of the game's button icons,
+// following the bindings (reload, switch weapon, grenade, melee, character screen).
+std::string writePromptLabelsIni(const std::map<std::string, std::string>& keys);
+
 // The fork's key name for a Windows virtual-key code ("" = cannot be bound: mouse, Esc and the
 // keys the game layer reserves). `extended` is the key message's extended-key flag.
 std::string keyNameFromVirtualKey(unsigned vk, bool extended);

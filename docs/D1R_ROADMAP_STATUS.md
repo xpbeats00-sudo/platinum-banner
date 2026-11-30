@@ -72,6 +72,24 @@ recorded about 16 minutes without it.
 | Meet the vendors | Not yet | not tried |
 | Reach orbit | Not yet | Orbit and the Director are reached directly with the geared Guardian (`Play Destiny.cmd`), not from the Tower. |
 
+Seen here on 2026-11-29 (owner's session and test sessions `tower-t1`, `tower-t2`):
+
+* **After mission 1 the owner held CONTINUE and arrived in the Tower.** The server log shows the
+  Tower served as activity 165 ("world table: activity index 165 -> city_tower_default1") and 36
+  squads reported live. The owner's screenshots show the Gunsmith's stall, the Speaker's room and
+  the Vanguard hall with **no vendor characters**; the character screen says "You do not yet have
+  any ships" although the Arcadia push was taken.
+* **From orbit the Tower cannot be picked** with the geared Guardian: its Director slot shows
+  "Hangar Stakes - Requirements Not Met".
+* **Served in place of a mission launch** (`D1_AH_ACTIVITY_REMAP=166:0`, `world-table-tower.txt`,
+  no flags 308/3391) the Tower loads as the social space with its own objective ("Armsday: speak
+  to Banshee-44") and a waypoint. Walked to the Gunsmith's stall: **Banshee-44 is not there**, and
+  the server logged no live squads on this route.
+
+Vendor characters are therefore missing on both routes here. Upstream's page lists "Meet the
+vendors" as not yet done; their notes report vendor prompts and one vendor screen (Executor Hideo)
+in the social Tower, with squad counts they call diagnostic.
+
 ## Playing on PC (upstream: 2 of 3 working in the lab)
 
 | Item | Upstream | Here |
