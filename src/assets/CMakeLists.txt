@@ -6,6 +6,7 @@ add_library(pb_assets STATIC
     src/package.cpp
     src/package_catalog.cpp
     src/riff.cpp
+    src/string_table.cpp
     src/asset_reports.cpp
     src/oodle_runtime.cpp)
 target_include_directories(pb_assets PUBLIC include)

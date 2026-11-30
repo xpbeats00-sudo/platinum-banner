@@ -42,6 +42,9 @@ struct Options {
     std::filesystem::path catalogOut;
     std::filesystem::path audioReport;
     long long maxPackages = 0;
+    std::string findText;       // --find-text: search decoded entries (UTF-8 and UTF-16LE)
+    std::string findString;     // --find-string: search DECODED language string tables
+    std::string nameFilter;    // --name-filter: only packages whose file name contains this
 };
 
 void printUsage();

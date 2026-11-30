@@ -1,0 +1,294 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 90bcdf96..83f7e360 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -980,6 +980,8 @@ if (ARCHITECTURE STREQUAL "x86_64")
+              src/core/d1_tag_override.h
+              src/core/d1_native_mouse.cpp
+              src/core/d1_native_mouse.h
++             src/core/d1_kbm_prompts.cpp
++             src/core/d1_kbm_prompts.h
+              src/core/d1_stability.cpp
+              src/core/d1_stability.h
+              src/core/cpu_patches.h
+diff --git a/src/common/memory_patcher.cpp b/src/common/memory_patcher.cpp
+index 39a1760f..cc4cbdd7 100644
+--- a/src/common/memory_patcher.cpp
++++ b/src/common/memory_patcher.cpp
+@@ -12,6 +12,7 @@
+ #include "common/logging/log.h"
+ #include "common/path_util.h"
+ #include "core/d1_frame_rate.h"
++#include "core/d1_kbm_prompts.h"
+ #include "core/d1_native_mouse.h"
+ #include "core/d1_stability.h"
+ #include "core/emulator_state.h"
+@@ -277,6 +278,7 @@ void OnGameLoaded() {
+     }
+     ApplyPendingPatches();
+     Core::D1NativeMouse::Install();
++    Core::D1KbmPrompts::Install(); // D1 (Platinum Banner)
+     Core::D1FrameRate::Install();
+     Core::D1Stability::Install();
+ }
+diff --git a/src/core/d1_kbm_prompts.cpp b/src/core/d1_kbm_prompts.cpp
+new file mode 100644
+index 00000000..5d02eead
+--- /dev/null
++++ b/src/core/d1_kbm_prompts.cpp
+@@ -0,0 +1,237 @@
++// SPDX-FileCopyrightText: Copyright 2026 Platinum Banner contributors
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++// D1 (Platinum Banner; CUSA00219, executable 56578): keyboard labels in place of the controller
++// button icons in the game's own prompts.
++//
++// A language string table is {u64 size; array field at +8 of 0x20-byte parts {i64 format_rel,
++// i64 text_rel (from +8), u32, u16 bytes at +0x14, u16 chars, u16 shift}; ...} (layout from
++// tools/ps4_setup/d1-scenarios.py in d1reimagined-source). A button icon is a part with a format
++// descriptor whose single stored byte plus its 16-bit shift is a private-use code point
++// (U+E000 cross, U+E001 circle, U+E002 square, U+E003 triangle, ...; measured on the 56578
++// interface packages). The string lookup entry 0x8D5170 receives the current language's table in
++// rsi (the site d1_native_video.cpp uses), and 0x8D534C has it in r11.
++//
++//   D1_KBM_PROMPTS=1        the first time a table is looked up, each mapped icon part is
++//                           re-pointed, in place, at a plain text label held by the emulator
++//                           (format descriptor cleared, shift 0). Unmapped icons are left alone.
++//   D1_KBM_PROMPTS_DEBUG=1  every icon U+E000..U+E03F is labelled with its code, e.g. [E005], to
++//                           identify which button each one is.
++// Labels: built-in defaults, overridden by user/input_config/d1-kbm-prompts.ini lines such as
++// `E000=Enter` (the label is shown in square brackets; an empty value leaves that icon alone).
++
++#include <array>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fstream>
++#include <mutex>
++#include <string>
++#include <unordered_map>
++
++#ifdef _WIN32
++#include <windows.h>
++#endif
++
++#include "common/logging/log.h"
++#include "common/path_util.h"
++#include "core/cpu_patches.h"
++#include "core/d1_kbm_prompts.h"
++
++namespace Core::D1KbmPrompts {
++
++namespace {
++
++constexpr u64 LookupSite = 0x8d5170;
++constexpr std::array<u8, 5> LookupSpan = {0x53, 0x48, 0x8b, 0x47, 0x10};
++constexpr u64 PayloadSite = 0x8d534c;
++constexpr std::array<u8, 8> PayloadSpan = {0x49, 0x8d, 0x4b, 0x50, 0x49, 0x03, 0x4b, 0x50};
++constexpr u32 ArrayMarker = 0x80800184;
++constexpr u16 FirstIcon = 0xE000;
++constexpr u64 MaxTableSize = 64ull * 1024 * 1024;
++
++// Indexed by code - U+E000. The strings must outlive the game: parts point into them.
++std::array<std::string, 0x40> g_labels;
++
++struct Done {
++    u64 signature{};
++    u64 witness{}; // a part this table had rewritten, or 0 when it had none
++};
++std::mutex g_mutex;
++std::unordered_map<u64, Done> g_done;
++int g_reports = 0;
++
++template <typename T>
++T Read(const void* p) {
++    T v;
++    std::memcpy(&v, p, sizeof v);
++    return v;
++}
++
++bool Writable(const void* p) {
++#ifdef _WIN32
++    MEMORY_BASIC_INFORMATION info{};
++    if (VirtualQuery(p, &info, sizeof info) == 0 || info.State != MEM_COMMIT) {
++        return false;
++    }
++    const DWORD protect = info.Protect & 0xff;
++    return protect == PAGE_READWRITE || protect == PAGE_EXECUTE_READWRITE;
++#else
++    return false;
++#endif
++}
++
++void PatchTable(u64 root) {
++    if (root < 0x10000 || (root & 7) != 0) {
++        return;
++    }
++    const auto* d = reinterpret_cast<const u8*>(root);
++    const u64 size = Read<u64>(d);
++    if (size < 0x58 || size > MaxTableSize) {
++        return;
++    }
++    const u64 count = Read<u64>(d + 8);
++    const s64 head = 0x10 + Read<s64>(d + 0x10);
++    if (head < 4 || static_cast<u64>(head) + 16 > size || count == 0) {
++        return;
++    }
++    if (Read<u32>(d + head - 4) != ArrayMarker || Read<u64>(d + head) != count) {
++        return;
++    }
++    const u64 first = static_cast<u64>(head) + 16;
++    if (count > (size - first) / 0x20) {
++        return;
++    }
++    const u64 signature = size ^ (count << 40);
++
++    std::lock_guard lock{g_mutex};
++    if (const auto it = g_done.find(root); it != g_done.end() && it->second.signature == signature) {
++        // Same table as before unless its witness part has its format descriptor back (the
++        // address was reused for a freshly loaded copy).
++        if (it->second.witness == 0 ||
++            Read<s64>(reinterpret_cast<const void*>(it->second.witness)) == 0) {
++            return;
++        }
++    }
++    Done done{signature, 0};
++    int replaced = 0, icons = 0;
++    bool writable = true;
++    for (u64 i = 0; i < count && writable; ++i) {
++        auto* part = reinterpret_cast<u8*>(root + first + i * 0x20);
++        if (Read<s64>(part) == 0 || Read<u16>(part + 0x14) != 1) {
++            continue;
++        }
++        const s64 text_at = static_cast<s64>(first + i * 0x20 + 8) + Read<s64>(part + 8);
++        if (text_at < 0 || static_cast<u64>(text_at) >= size) {
++            continue; // already points outside the table, or not text of this table
++        }
++        const u16 code = static_cast<u16>(Read<u16>(part + 0x18) + d[text_at]);
++        if (code < FirstIcon || code >= FirstIcon + g_labels.size()) {
++            continue;
++        }
++        ++icons;
++        const std::string& label = g_labels[code - FirstIcon];
++        if (label.empty()) {
++            continue;
++        }
++        if (!Writable(part)) {
++            writable = false;
++            break;
++        }
++        const s64 zero = 0;
++        const s64 rel = static_cast<s64>(reinterpret_cast<uintptr_t>(label.data())) -
++                        static_cast<s64>(reinterpret_cast<uintptr_t>(part + 8));
++        const u16 length = static_cast<u16>(label.size());
++        const u16 shift = 0;
++        std::memcpy(part, &zero, sizeof zero);
++        std::memcpy(part + 8, &rel, sizeof rel);
++        std::memcpy(part + 0x14, &length, sizeof length);
++        std::memcpy(part + 0x16, &length, sizeof length);
++        std::memcpy(part + 0x18, &shift, sizeof shift);
++        done.witness = reinterpret_cast<u64>(part);
++        ++replaced;
++    }
++    g_done[root] = done;
++    if (g_reports < 24 && (icons != 0 || !writable)) {
++        ++g_reports;
++        LOG_INFO(Input, "D1 KBM prompts: table {:#x} ({} parts): {} icon parts, {} relabelled{}",
++                 root, count, icons, replaced, writable ? "" : " (memory not writable; skipped)");
++    }
++}
++
++void PS4_SYSV_ABI OnLookup(D1DetourRegisters* regs, u64) {
++    PatchTable(regs->rsi);
++}
++
++void PS4_SYSV_ABI OnPayload(D1DetourRegisters* regs, u64) {
++    PatchTable(regs->r11);
++}
++
++bool EnvOn(const char* name) {
++    const char* v = std::getenv(name);
++    return v != nullptr && *v != '\0' && *v != '0';
++}
++
++void SetLabel(unsigned code, const std::string& text) {
++    if (code >= FirstIcon && code < FirstIcon + g_labels.size()) {
++        g_labels[code - FirstIcon] = text.empty() ? std::string{} : "[" + text + "]";
++    }
++}
++
++void LoadLabels() {
++    // The PC layout's keys for the pad buttons (d1/PC-CONTROLS.md). Only the icons whose button
++    // is established are mapped by default.
++    SetLabel(0xE000, "Enter"); // cross
++    SetLabel(0xE001, "Esc");   // circle
++    SetLabel(0xE002, "R");     // square
++    SetLabel(0xE003, "1");     // triangle
++    const auto path =
++        Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "input_config" / "d1-kbm-prompts.ini";
++    std::ifstream file(path);
++    std::string line;
++    int read = 0;
++    while (std::getline(file, line)) {
++        if (!line.empty() && line.back() == '\r') {
++            line.pop_back();
++        }
++        const auto eq = line.find('=');
++        if (line.empty() || line[0] == '#' || line[0] == ';' || eq == std::string::npos) {
++            continue;
++        }
++        char* end = nullptr;
++        const unsigned long code = std::strtoul(line.substr(0, eq).c_str(), &end, 16);
++        if (end == nullptr || *end != '\0' || line.size() - eq - 1 > 24) {
++            continue;
++        }
++        SetLabel(static_cast<unsigned>(code), line.substr(eq + 1));
++        ++read;
++    }
++    if (read != 0) {
++        LOG_INFO(Input, "D1 KBM prompts: {} labels from {}", read, path.string());
++    }
++}
++
++} // namespace
++
++void Install() {
++    const bool debug = EnvOn("D1_KBM_PROMPTS_DEBUG");
++    if (!debug && !EnvOn("D1_KBM_PROMPTS")) {
++        return;
++    }
++    if (debug) {
++        for (unsigned i = 0; i < g_labels.size(); ++i) {
++            char text[8];
++            std::snprintf(text, sizeof text, "%04X", FirstIcon + i);
++            SetLabel(FirstIcon + i, text);
++        }
++    } else {
++        LoadLabels();
++    }
++    const bool lookup = InstallD1Detour(LookupSite, LookupSpan, OnLookup);
++    const bool payload = InstallD1Detour(PayloadSite, PayloadSpan, OnPayload);
++    LOG_INFO(Input, "D1 KBM prompts: {} (lookup hook {}, payload hook {})",
++             debug ? "icon codes shown" : "keyboard labels for button icons",
++             lookup ? "installed" : "refused", payload ? "installed" : "refused");
++}
++
++} // namespace Core::D1KbmPrompts
+diff --git a/src/core/d1_kbm_prompts.h b/src/core/d1_kbm_prompts.h
+new file mode 100644
+index 00000000..d7d50655
+--- /dev/null
++++ b/src/core/d1_kbm_prompts.h
+@@ -0,0 +1,12 @@
++// SPDX-FileCopyrightText: Copyright 2026 Platinum Banner contributors
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++namespace Core::D1KbmPrompts {
++
++/// D1 (Platinum Banner): installs the keyboard-prompt hooks when D1_KBM_PROMPTS or
++/// D1_KBM_PROMPTS_DEBUG is set. Call after the game's patches are applied.
++void Install();
++
++} // namespace Core::D1KbmPrompts

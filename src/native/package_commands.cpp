@@ -15,6 +15,7 @@
 #include "pb/oodle_runtime.h"
 #include "pb/package.h"
 #include "pb/package_catalog.h"
+#include "pb/string_table.h"
 
 namespace pb::app {
 
@@ -32,16 +33,155 @@ std::unique_ptr<pb::assets::BlockDecompressor> loadDecompressor(const Options& o
     return dec;
 }
 
+// Searches decoded entries for a text, as UTF-8 and as UTF-16LE. Research aid: prints where a
+// string lives and the bytes around it; it writes nothing.
+int runFindText(const Options& opt, const pb::assets::PackageCatalog& catalog,
+                pb::assets::BlockDecompressor* decompressor) {
+    namespace as = pb::assets;
+    std::vector<std::byte> utf8, utf16;
+    for (const char c : opt.findText) {
+        utf8.push_back(static_cast<std::byte>(c));
+        utf16.push_back(static_cast<std::byte>(c));
+        utf16.push_back(std::byte{0});
+    }
+    std::size_t packages = 0, entries = 0, unreadable = 0, hits = 0;
+    std::vector<std::byte> data;
+    for (const as::PackageInfo* info : as::newestGenerations(catalog)) {
+        const std::string file = info->path.filename().string();
+        if (!opt.nameFilter.empty() && file.find(opt.nameFilter) == std::string::npos) continue;
+        as::Package pkg;
+        std::string err;
+        if (!pkg.open(info->path, err)) continue;
+        ++packages;
+        const auto resolver = catalog.resolverFor(pkg.header());
+        for (std::uint32_t e = 0; e < pkg.entries().size(); ++e) {
+            const as::PackageEntry& entry = pkg.entries()[e];
+            if (entry.size == 0 || entry.type() == 8) continue;  // skip audio and movie streams
+            if (pkg.readEntry(e, data, resolver, decompressor) != as::ReadStatus::Ok) {
+                ++unreadable;
+                continue;
+            }
+            ++entries;
+            for (const auto* needle : {&utf8, &utf16}) {
+                auto it = data.begin();
+                while ((it = std::search(it, data.end(), needle->begin(), needle->end())) != data.end()) {
+                    const std::size_t off = static_cast<std::size_t>(it - data.begin());
+                    if (++hits <= 60) {
+                        const std::size_t from = off >= 48 ? off - 48 : 0;
+                        const std::size_t to = std::min(data.size(), off + needle->size() + 64);
+                        std::string hex, text;
+                        for (std::size_t k = from; k < to; ++k) {
+                            const auto b = static_cast<unsigned char>(data[k]);
+                            hex += std::format("{:02x} ", b);
+                            text.push_back(b >= 0x20 && b < 0x7F ? static_cast<char>(b) : '.');
+                        }
+                        std::cout << std::format("{} entry {} ({}:{}, {} bytes) offset 0x{:x} {}\n  {}\n  {}\n", file, e,
+                                                 entry.type(), entry.subtype(), data.size(), off,
+                                                 needle == &utf8 ? "utf-8" : "utf-16le", hex, text);
+                    }
+                    ++it;
+                }
+            }
+        }
+    }
+    std::cout << std::format("find-text: {} packages, {} entries searched, {} unreadable, {} matches{}\n", packages,
+                             entries, unreadable, hits, hits > 60 ? " (first 60 shown)" : "");
+    return 0;
+}
+
+// Printable form of decoded text: ASCII as is, everything else as \xNN, so special characters
+// (for example button-icon code points) are visible.
+std::string escaped(const std::string& s) {
+    std::string out;
+    for (const char ch : s) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (c >= 0x20 && c < 0x7F && c != '\\') out.push_back(ch);
+        else out += std::format("\\x{:02x}", c);
+    }
+    return out;
+}
+
+// Searches decoded language string tables. Research aid; writes nothing.
+int runFindString(const Options& opt, const pb::assets::PackageCatalog& catalog,
+                  pb::assets::BlockDecompressor* decompressor) {
+    namespace as = pb::assets;
+    std::size_t packages = 0, tables = 0, strings = 0, hits = 0;
+    std::vector<std::byte> data;
+    // "@icons": census of formatted parts (code -> uses, one example string) instead of a search.
+    const bool census = opt.findString == "@icons";
+    struct IconUse {
+        std::size_t count = 0;
+        std::string example, partText;
+    };
+    std::map<std::uint16_t, IconUse> icons;
+    for (const as::PackageInfo* info : as::newestGenerations(catalog)) {
+        const std::string file = info->path.filename().string();
+        if (!opt.nameFilter.empty() && file.find(opt.nameFilter) == std::string::npos) continue;
+        as::Package pkg;
+        std::string err;
+        if (!pkg.open(info->path, err)) continue;
+        ++packages;
+        const auto resolver = catalog.resolverFor(pkg.header());
+        for (std::uint32_t e = 0; e < pkg.entries().size(); ++e) {
+            const as::PackageEntry& entry = pkg.entries()[e];
+            if (entry.size < 0x58 || entry.type() == 8) continue;
+            if (pkg.readEntry(e, data, resolver, decompressor) != as::ReadStatus::Ok) continue;
+            const auto table = as::parseStringTable(data);
+            if (!table) continue;
+            ++tables;
+            strings += table->strings.size();
+            if (census) {
+                for (std::size_t i = 0; i < table->strings.size(); ++i) {
+                    const auto& s = table->strings[i];
+                    for (std::uint32_t p = 0; p < s.partCount; ++p) {
+                        const as::StringPart& part = table->parts[s.firstPart + p];
+                        if (part.formatRel == 0) continue;
+                        IconUse& u = icons[part.shift];
+                        if (u.count++ == 0 || (u.example.size() < 12 && table->text(i).size() > u.example.size())) {
+                            u.example = table->text(i);
+                            u.partText = part.text;
+                        }
+                    }
+                }
+                continue;
+            }
+            for (std::size_t i = 0; i < table->strings.size(); ++i) {
+                const std::string text = table->text(i);
+                if (text.find(opt.findString) == std::string::npos) continue;
+                if (++hits > 40) continue;
+                std::cout << std::format("{} entry {} string {}: \"{}\"\n", file, e, i, escaped(text));
+                const auto& s = table->strings[i];
+                for (std::uint32_t p = 0; p < s.partCount; ++p) {
+                    const as::StringPart& part = table->parts[s.firstPart + p];
+                    std::cout << std::format("    part {}: shift {} chars {} format {} u10 0x{:08x} \"{}\"\n", p, part.shift,
+                                             part.charCount, part.formatRel != 0 ? "yes" : "no", part.unknown10,
+                                             escaped(part.text));
+                }
+            }
+        }
+    }
+    for (const auto& [code, use] : icons) {
+        std::string ex = escaped(use.example);
+        if (ex.size() > 90) ex.resize(90);
+        std::cout << std::format("code 0x{:04x} x{:<5} part \"{}\"  e.g. \"{}\"\n", code, use.count, escaped(use.partText), ex);
+    }
+    std::cout << std::format("find-string: {} packages, {} string tables, {} strings, {} matches{}\n", packages, tables,
+                             strings, hits, hits > 40 ? " (first 40 shown)" : "");
+    return 0;
+}
+
 }  // namespace
 
 int runPackageSummary(const Options& opt) {
     namespace as = pb::assets;
     const as::PackageCatalog catalog = as::PackageCatalog::scan(opt.packagesDir);
-    std::cout << catalog.summary();
+    if (opt.findText.empty() && opt.findString.empty()) std::cout << catalog.summary();
     if (catalog.packages().empty()) return 2;
     bool decFailed = false;
     auto decompressor = loadDecompressor(opt, decFailed);
     if (decFailed) return 2;
+    if (!opt.findText.empty()) return runFindText(opt, catalog, decompressor.get());
+    if (!opt.findString.empty()) return runFindString(opt, catalog, decompressor.get());
 
     if (!opt.catalogOut.empty()) {
         std::ofstream csv(opt.catalogOut, std::ios::trunc);

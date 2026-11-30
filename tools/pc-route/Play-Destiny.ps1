@@ -39,6 +39,11 @@ $defaults = [ordered]@{
     # fork's original behaviour: the circle moves by the mouse's travel.
     menuCursorFollowsPointer = $true
     menuCursorSpace    = ''        # WxH of the game's cursor coordinates; empty = detect
+    # Keyboard labels such as [Esc] in place of the controller button icons in the game's prompts
+    # (Platinum Banner patch 0002). Labels: build\shadps4\user\input_config\d1-kbm-prompts.ini.
+    keyboardPrompts    = $true
+    # Research aid: label every button icon with its code, e.g. [E005], to identify it.
+    promptIconCodes    = $false
     # Empty = the rate saved from the in-game F10 overlay (30 on first start). 0 = uncapped.
     frameRate          = ''
     audioSync          = $true     # audio paced by the sound device (fewer drops and crackles)
@@ -98,6 +103,8 @@ $session = [ordered]@{
     D1_MOUSE_SENS        = [string]$settings.menuCursorSpeed
     D1_MOUSE_CURSOR_ABS  = $(if ($settings.menuCursorFollowsPointer) { '1' } else { '' })
     D1_MOUSE_CURSOR_SPACE = [string]$settings.menuCursorSpace
+    D1_KBM_PROMPTS       = $(if ($settings.keyboardPrompts) { '1' } else { '' })
+    D1_KBM_PROMPTS_DEBUG = $(if ($settings.promptIconCodes) { '1' } else { '' })
     D1_MOUSE_INVERT_Y    = $(if ($settings.mouseInvertY) { '1' } else { '' })
     D1_FPS               = [string]$settings.frameRate
     D1_AUDIO_SYNC        = $(if ($settings.audioSync) { '1' } else { '' })

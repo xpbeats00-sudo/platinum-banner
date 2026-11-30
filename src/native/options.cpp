@@ -38,6 +38,12 @@ void printUsage() {
         "  --catalog-out FILE.csv   with --packages: one row per entry (newest patch layers)\n"
         "  --audio-report FILE.csv  with --packages: RIFF/WAVE metadata of audio streams\n"
         "  --max-packages N         limit --audio-report to N packages with audio\n"
+        "  --find-text TEXT         with --packages: search decoded entries for TEXT (UTF-8 and\n"
+        "                           UTF-16LE) in the newest patch layers; prints package, entry,\n"
+        "                           offset and surrounding bytes\n"
+        "  --find-string TEXT       with --packages: search decoded language string tables; prints\n"
+        "                           each matching string with its parts (shift, format flag)\n"
+        "  --name-filter STR        with --find-text/--find-string: only packages whose file name contains STR\n"
         "  --package-info FILE      header, verification and statistics of one package\n"
         "  --extract-entry N --out FILE   with --package-info: write entry N's bytes\n"
         "  --oodle DLL              optional decompression runtime YOU supply (never bundled)\n"
@@ -92,6 +98,9 @@ bool parseArgs(int argc, char** argv, Options& o) {
         PB_VALUE("--catalog-out", o.catalogOut = v)
         PB_VALUE("--audio-report", o.audioReport = v)
         PB_VALUE("--max-packages", o.maxPackages = std::atoll(v))
+        PB_VALUE("--find-text", o.findText = v)
+        PB_VALUE("--find-string", o.findString = v)
+        PB_VALUE("--name-filter", o.nameFilter = v)
         else {
             std::cerr << "unknown argument: " << a << "\n";
             return false;

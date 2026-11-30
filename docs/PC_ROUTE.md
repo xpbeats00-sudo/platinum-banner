@@ -71,12 +71,31 @@ the current binary contains).
 |---|---|---|
 | `0001-d1-absolute-menu-cursor` | `D1_MOUSE_CURSOR_ABS=1`: the menu's circle cursor is placed where the mouse pointer is, instead of being moved by the mouse's travel (upstream), so the two cannot drift apart. The launcher also hides the Windows pointer over the game. | Cursor space measured as 1920 × 1080 (centre 960, 540). On the orbit screen three pointer positions gave circle centres within about 26 px; the residual is the game's own menu parallax. A pop-up dialog showed about 100 px in one sample. |
 
-Settings: `menuCursorFollowsPointer` (default true), `hideSystemCursor` (default true),
-`menuCursorSpace` (empty = detect), `menuCursorSpeed` (only when following is off).
+| `0002-d1-keyboard-prompts` | `D1_KBM_PROMPTS=1`: keyboard labels such as `[Enter]` in place of the controller button icons in the game's own prompts. The first time a language string table is looked up, each mapped icon part is re-pointed at a label held by the emulator. `D1_KBM_PROMPTS_DEBUG=1` labels every icon with its code instead. | Session `play-20261129-164…`: hooks installed, six tables relabelled (for example 146 icon parts, 49 relabelled), boot to orbit without a crash, and the news pop-up's prompt reads "[Enter] OK". |
 
-Not done: keyboard and mouse button prompts in place of the PlayStation icons. The executable
-has no keyboard-prompt strings (only the console's on-screen keyboard), and upstream has not
-attempted it; it needs research into how the interface picks its button icons.
+Settings: `menuCursorFollowsPointer` (default true), `hideSystemCursor` (default true),
+`menuCursorSpace` (empty = detect), `menuCursorSpeed` (only when following is off),
+`keyboardPrompts` (default true), `promptIconCodes` (default false).
+
+#### How the button prompts are stored (measured on the 56578 interface packages)
+
+`platinum_banner --packages DIR --oodle DLL --find-string TEXT [--name-filter ps4_ui_]` searches
+decoded language string tables; `--find-string @icons` lists every formatted part's code.
+A prompt such as "Invite Friends" is the string `<U+E020><U+E003> Invite Friends`: the button
+is one private-use character in its own part (a part with a format descriptor, one stored byte,
+code point = stored byte + the part's 16-bit shift). Codes seen, with the wording that
+identifies them: U+E000 cross ("Select"), U+E001 circle ("Dismiss"), U+E002 square
+("Dismantle"), U+E003 triangle ("Show Choices"). U+E005-E018 are the shoulder buttons,
+triggers, sticks, d-pad and system buttons; **which is which is not established yet**, so they
+are left as icons by default. U+E020 is a spacer and U+E021 precedes some icons ("Press … to
+spend point").
+
+Default labels follow the PC layout: cross `[Enter]`, circle `[Esc]`, square `[R]`, triangle
+`[1]`. Override or add in `build\shadps4\user\input_config\d1-kbm-prompts.ini` (`E005=Q`).
+
+Known issues: a label is one fixed text per button, so a prompt cannot tell a menu from play
+(cross is Enter in menus and Space in play); a blue box is drawn behind the label's second
+character; other languages' tables are relabelled the same way but were not looked at.
 
 In game: **F10** opens the fork's video overlay (frame rate immediately; resolution for the
 next start). Keys (fork's `d1/PC-CONTROLS.md`): WASD move, mouse look, Space jump, Shift sprint,
