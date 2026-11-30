@@ -31,6 +31,7 @@ add_subdirectory(src/platform)
 add_subdirectory(src/renderer)
 add_subdirectory(src/audio)
 add_subdirectory(src/native)
+add_subdirectory(src/launcher)
 
 if(PB_BUILD_TESTS)
     enable_testing()

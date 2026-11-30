@@ -32,6 +32,9 @@ $defaults = [ordered]@{
     mouseLookSensitivity = ''      # empty = the fork's default
     mouseAimSensitivity  = ''      # while aiming; empty = default
     mouseInvertY       = $false
+    # Menus: only the game's own circle cursor is shown; the Windows pointer is hidden over the game.
+    hideSystemCursor   = $true
+    menuCursorSpeed    = ''        # empty = the fork's default (1)
     # Empty = the rate saved from the in-game F10 overlay (30 on first start). 0 = uncapped.
     frameRate          = ''
     audioSync          = $true     # audio paced by the sound device (fewer drops and crackles)
@@ -72,6 +75,8 @@ $apply = @(
     @('GPU', 'window_width', [int]$settings.windowWidth), @('GPU', 'window_height', [int]$settings.windowHeight),
     @('GPU', 'full_screen', $fullscreen), @('GPU', 'full_screen_mode', [string]$settings.fullscreenMode),
     @('General', 'show_fps_counter', [bool]$settings.showFps),
+    # 0 never hide, 1 hide when idle, 2 always hide (the fork's HideCursorState).
+    @('Input', 'cursor_state', $(if ($settings.hideSystemCursor) { 2 } else { 1 })),
     # The local stand-in services only; nothing may leave this PC.
     @('General', 'shad_net_enabled', $true), @('General', 'shadnet_server', '127.0.0.1:31313'),
     @('General', 'shadnet_webapi_server', 'http://127.0.0.1:31315'), @('General', 'connected_to_network', $true),
@@ -86,6 +91,7 @@ $session = [ordered]@{
     D1_PC_LAYOUT         = $(if ($settings.pcKeyboardAndMouse) { '1' } else { '' })
     D1_MOUSE_LOOK_SENS   = [string]$settings.mouseLookSensitivity
     D1_MOUSE_ADS_SENS    = [string]$settings.mouseAimSensitivity
+    D1_MOUSE_SENS        = [string]$settings.menuCursorSpeed
     D1_MOUSE_INVERT_Y    = $(if ($settings.mouseInvertY) { '1' } else { '' })
     D1_FPS               = [string]$settings.frameRate
     D1_AUDIO_SYNC        = $(if ($settings.audioSync) { '1' } else { '' })

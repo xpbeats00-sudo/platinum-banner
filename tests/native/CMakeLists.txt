@@ -7,8 +7,10 @@ add_executable(pb_tests
     test_assets.cpp
     test_engine_systems.cpp
     test_gameplay.cpp
-    test_audio.cpp)
-target_link_libraries(pb_tests PRIVATE pb_options pb_engine pb_assets pb_persistence pb_gameplay pb_audio_synth)
+    test_audio.cpp
+    test_launcher.cpp)
+target_link_libraries(pb_tests PRIVATE pb_options pb_engine pb_assets pb_persistence pb_gameplay pb_audio_synth
+    pb_launcher_core)
 target_compile_definitions(pb_tests PRIVATE PB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 add_test(NAME unit COMMAND pb_tests)
