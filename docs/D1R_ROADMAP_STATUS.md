@@ -125,6 +125,19 @@ The character screen's Guardian (2026-11-29, `tools/pc-route/Test-CharacterPage.
   project's toolchains) and `capture-rig/builds/later-56578/item-content-index.tsv` was generated
   from the owner's packages. It is also what vendor purchases need.
 
+**The character screen's Guardian: found and fixed here (2026-11-29).** Served the mission
+route's last profile at orbit, the Guardian appeared (session `charpage-profile2`). Decoded with
+`d1-oracle object --tag 0x80801743`, the geared profile and that one differ in completion flags:
+the geared one has 65 set, the other the same 65 and 29 more; the Breach rifle pickup sets one of
+them (object +0x5627, the only flag byte that differs between `profile-tutorial-t.bin` and
+`grants/profile-tutorial-th.bin`). `tools/pc-route/New-GearedProfile.ps1` sets those 29 in the
+geared profile and re-encodes it with the client's encoder (round trip identical). With it
+(session `charpage-unlocked`): the Guardian is drawn in full and in colour and the primary weapon
+slot is open; the special and heavy slots and the ship slot are still padlocked. The Director and
+the Earth map open as before (session `profile-default`). `Play-Destiny.ps1` builds and serves
+this profile for the orbit and Tower sessions. A rebuilt equipment list (art-arrangement table,
+20 slots instead of 14) alone did not help.
+
 ## Playing on PC (upstream: 2 of 3 working in the lab)
 
 | Item | Upstream | Here |

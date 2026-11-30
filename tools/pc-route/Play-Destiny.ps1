@@ -214,6 +214,17 @@ if ($settings.fastServerStart -and -not ($ServerExtra -match '^D1_RSAT_NATIVE=')
 
 $sessionArgs = @{}
 if ($UnlockFlags -and $Session -ne 'guardian-rises') { $sessionArgs.UnlockFlags = $UnlockFlags }
+if ($Session -ne 'guardian-rises') {
+    # The geared Guardian's profile with the new-character completion flags set: with upstream's
+    # own file the character screen never draws the Guardian and the weapon slots are padlocked
+    # (New-GearedProfile.ps1). Built once; upstream's profile is used when it cannot be built.
+    $gearedProfile = Join-Path $root 'gamedata\d1r-staging\profile\profile-geared-unlocked.bin'
+    if (-not (Test-Path -LiteralPath $gearedProfile)) {
+        try { & (Join-Path $PSScriptRoot 'New-GearedProfile.ps1') | Write-Host }
+        catch { Write-Host "The geared profile could not be built ($($_.Exception.Message)); using upstream's." -ForegroundColor Yellow }
+    }
+    if (Test-Path -LiteralPath $gearedProfile) { $sessionArgs.Profile = $gearedProfile }
+}
 if ($Session -eq 'tower') {
     $fx = Join-Path $root 'third_party\d1reimagined-source\ps4\fixtures\56578'
     $stage = Join-Path $root 'gamedata\d1r-staging'
