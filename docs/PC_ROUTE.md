@@ -68,6 +68,20 @@ closes. `-WhatIf` prints what it would apply without starting anything.
 | Log volume in a short session | 141,797 lines, synchronous; 114,762 were one graphics warning ("Coercing copy source layers") | 621 lines to orbit, written in the background (`quietLog`) |
 | Orbit / Director menus | 30 fps | about 110-120 fps; GPU command thread 4-16% busy |
 
+Cinematic measurements (The Speaker, activity 167, `drawStats` on):
+
+| | 120 target | 60 target |
+|---|---|---|
+| Governor changes during the cinematic | 4 (120 → 60 → 103 → 93 → 83 → 40) | 1 (60 → 50) |
+| Engine updates a second achieved | 45-94 | — |
+| GPU command thread | average 31%, peak 81% at about 250,000 draws a second | average 19%, peak 79% |
+| Seconds containing a single call over 10 ms (a first-time compile) | 17 of 361 | 14 of 389 |
+| Slowest single call | 66.8 ms | 21.6 ms |
+
+So the default target is 60. The activity server's start-up for a cinematic's schedule fell
+from 150 s to 5 s with its native codec (`fastServerStart`, `D1_RSAT_NATIVE=1`), and the
+cinematic still played and returned to orbit. Windows was on mains power in the Balanced mode.
+
 How the rate behaves: the fork's governor (`d1_frame_rate.cpp`) samples once a second. Two
 consecutive seconds below 97% of real time lower the rate to what the engine achieved (here
 120 → 70 during the orbit load), it then climbs 20% every 30 s of steady running, and stays 10

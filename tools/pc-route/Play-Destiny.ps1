@@ -50,12 +50,19 @@ $defaults = [ordered]@{
     promptIconCodes    = $false
     # Target frame rate: 10..1000, 0 = uncapped, empty = the rate saved from the in-game F10
     # overlay (the console's 30 if none was saved). The game is 30 fps on a console; higher rates
-    # use the fork's engine-clock patch.
-    frameRate          = 120
+    # use the fork's engine-clock patch. 60 is the default because it holds: in a cinematic the
+    # engine managed 45-94 updates a second here, so a 120 target was stepped down four times
+    # (to 40) by the fork's governor, each step a visible change of pace, while a 60 target
+    # changed once (to 50). Menus reach 110-120 if you set 120.
+    frameRate          = 60
     # Log only what the tools read (game state lines, input, errors), written in the background.
     # false = the emulator's full synchronous log (one graphics warning alone was logged 114,762
     # times in a short session).
     quietLog           = $true
+    # The stand-in activity server prepares its lists with its native codec (D1_RSAT_NATIVE) instead
+    # of running the game's own code for each one: 5 s instead of 150 s before a cinematic's
+    # schedule was ready here, so an activity can be launched sooner after start-up.
+    fastServerStart    = $true
     # Measurement: log the emulator's draw-path cost once a second (D1_DRAW_STATS).
     drawStats          = $false
     # The fork's rendering fixes that are off unless asked for: real occlusion queries, so glare
@@ -151,6 +158,9 @@ foreach ($k in $session.Keys) {
 }
 
 $name = if ($Name) { $Name } else { 'play-' + (Get-Date).ToString('yyyyMMdd-HHmmss') }
+# Passed through `pwsh -File`, a list arrives as one comma-joined string; split it at KEY= starts.
+$ServerExtra = @($ServerExtra | ForEach-Object { $_ -split ',(?=[A-Z0-9_]+=)' } | Where-Object { $_ })
+if ($settings.fastServerStart -and -not ($ServerExtra -match '^D1_RSAT_NATIVE=')) { $ServerExtra = @('D1_RSAT_NATIVE=1') + $ServerExtra }
 Write-Host "Starting the local servers and Destiny (session $name)..." -ForegroundColor Cyan
 Write-Host 'The game window opens in about half a minute. Close it to end the session.'
 Write-Host 'F10: frame rate and resolution.  F8: reload key bindings.  Settings: gamedata\destiny-pc.json'
