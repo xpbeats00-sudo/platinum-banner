@@ -213,9 +213,28 @@ if ($Session -eq 'guardian-rises') {
     Copy-Item -LiteralPath (Join-Path $fx 'mission') -Destination $missionStage -Recurse
     $steps = Join-Path $missionStage 'agr-steps-divide-waves.txt'
     $stepText = [IO.File]::ReadAllText($steps)
-    $lightsStep = '^0xfc0e45a3/0x1d/120|900'
-    if (-not $stepText.Contains($lightsStep)) { throw "The lights step was not found in $steps (upstream's schedule changed?)" }
-    [IO.File]::WriteAllText($steps, $stepText.Replace($lightsStep, '^0xfc0e45a3/0x1d/120|25'))
+    # Further changes (2026-11-29, owner's report: "the Ghost's dialogue does not come through and
+    # the lights and the Fallen wait; the gate's trigger needs work"). The Ghost's lines are not
+    # served at all (they come from the mission's scripts, which this route does not have); the
+    # schedule's fixed waits stand in for their length, so the player stood in the dark for up to
+    # 82 s with nothing said (35 s + up to 25 s + 22 s). The waits are shortened, and the three
+    # trigger steps from the Divide's gate to Dock 13, which waited four hours for the player to
+    # touch one exact spot, go ahead by themselves after two minutes.
+    # Each entry: the schedule's text, its replacement. Every one must be found exactly once.
+    $edits = @(
+        @('^0xfc0e45a3/0x1d/120|900', '^0xfc0e45a3/0x1d/120|6'),
+        @("164  +35  0x4786c0e0  agr-b-light-armed.txt", "164  +10  0x4786c0e0  agr-b-light-armed.txt"),
+        @("164  +22  0x4786c0e0  agr-b-lights.txt", "164  +8  0x4786c0e0  agr-b-lights.txt"),
+        @('^0x992bb471/0x1d/39|14400', '^0x992bb471/0x1d/39|120'),
+        @('^0x992bb471/0x1d/40|14400', '^0x992bb471/0x1d/40|120'),
+        @('^0x992bb471/0x1d/41|14400', '^0x992bb471/0x1d/41|120')
+    )
+    foreach ($e in $edits) {
+        $count = ([regex]::Matches($stepText, [regex]::Escape($e[0]))).Count
+        if ($count -ne 1) { throw "Schedule step '$($e[0])' was found $count times in $steps (upstream's schedule changed?)" }
+        $stepText = $stepText.Replace($e[0], $e[1])
+    }
+    [IO.File]::WriteAllText($steps, $stepText)
     $ServerExtra = @(
         "D1_AH_MISSION_STEPS=$steps",
         'D1_AH_SENSOR_AUTHORITY=3,1,0',
