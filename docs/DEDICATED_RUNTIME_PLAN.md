@@ -1,6 +1,6 @@
 # Dedicated Destiny runtime (option 2) — plan
 
-Status date: 2026-11-29. Nothing in this document is built yet. It sizes the work from
+Status date: 2026-11-29. **R1 is built in part** (see "R1 as built" at the end); the other stages are not. It sizes the work from
 measurements taken on this machine and orders it so every stage ends in something playable.
 
 ## What it is, and is not
@@ -64,3 +64,19 @@ Each stage is usable on its own; later stages do not block earlier ones.
 R1, because it removes the PowerShell dependency and gives every later stage a place to live.
 Acceptance: double-clicking `Destiny.exe` reaches `setup:orbit` with the same checks
 `Start-D1ContainedBoot.ps1` enforces, and closing the game window stops every process it started.
+
+## R1 as built (2026-11-29)
+
+`Destiny.exe` (source `src/launcher/destiny_main.cpp`, built by `tools/build.ps1`, copied to the
+project folder, git-ignored). Seen on this machine:
+
+* start window with two choices (orbit; mission 1), `--orbit` / `--mission1` to skip it;
+* readable dialogs for: runtime not built, game data missing, already running, lab network off
+  (hosts redirects checked against upstream's list), and a failed start (last log lines);
+* no console windows; the game window appeared 15 s after the click and is titled "Destiny";
+* closing the game ended the launcher with code 0 and left no process; cancelling during
+  start-up ended the servers and the script (job object, kill on close).
+
+Not done, so the stage's acceptance is only partly met: the start-up is still performed by
+`Play-Destiny.ps1` and upstream's PowerShell scripts as a hidden child, so PowerShell 7 is still
+needed. The error dialogs were exercised only for the cancel and normal paths, not each message.

@@ -149,6 +149,34 @@ std::string quoteArg(std::string_view arg) {
     return out;
 }
 
+std::string lastLines(std::string_view text, std::size_t count) {
+    std::vector<std::string> lines;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        std::size_t end = text.find('\n', pos);
+        if (end == std::string_view::npos) end = text.size();
+        std::string line;
+        bool escape = false;
+        for (char c : text.substr(pos, end - pos)) {
+            if (escape) {  // inside ESC [ ... <letter>
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) escape = false;
+            } else if (c == '\x1b') {
+                escape = true;
+            } else if (c != '\r') {
+                line.push_back(c);
+            }
+        }
+        if (!trim(line).empty()) lines.push_back(std::move(line));
+        pos = end + 1;
+    }
+    std::string out;
+    for (std::size_t i = lines.size() > count ? lines.size() - count : 0; i < lines.size(); ++i) {
+        if (!out.empty()) out.push_back('\n');
+        out += lines[i];
+    }
+    return out;
+}
+
 bool sameAddressSet(std::string_view a, std::string_view b) {
     const auto split = [](std::string_view s) {
         std::vector<std::string> parts;

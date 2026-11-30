@@ -52,11 +52,11 @@ $defaults = [ordered]@{
     menuCursorSpace    = ''        # WxH of the game's cursor coordinates; empty = detect
     # Keyboard labels such as [Esc] in place of the controller button icons in the game's prompts
     # (Platinum Banner patch 0002). Labels: build\shadps4\user\input_config\d1-kbm-prompts.ini.
-    # OFF by default: EXPERIMENTAL and suspected of a crash. The game moves its string tables in
-    # memory; a relabelled part then points outside the table until the table is next looked up,
-    # and a read through it before that can fault. The emulator crashed (access violation) seconds
-    # after a table was relabelled on entering the Divide in mission 1 (2026-11-29).
-    keyboardPrompts    = $false
+    # On by default again. It was switched off after the emulator crashed on entering the Divide in
+    # mission 1 (session agr-1), seconds after a table was relabelled. Session agr-2 crashed at the
+    # same place with this option off (access violation at 0x57ed3c0 in a game job thread, 4 s after
+    # slice set 96), so the labels were not the cause of that crash.
+    keyboardPrompts    = $true
     # Research aid: label every button icon with its code, e.g. [E005], to identify it.
     promptIconCodes    = $false
     # Target frame rate: 10..1000, 0 = uncapped, empty = the rate saved from the in-game F10

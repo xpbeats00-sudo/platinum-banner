@@ -87,3 +87,9 @@ PB_TEST(launcher_argument_quoting_and_address_sets) {
     PB_CHECK(!sameAddressSet("0.0.0.0-10.76.255.255", "0.0.0.0-10.76.255.255,10.78.0.0-255.255.255.255"));
     PB_CHECK(!sameAddressSet("*", ""));
 }
+
+PB_TEST(launcher_last_lines_strip_colour_and_blanks) {
+    PB_CHECK(lastLines("one\r\n\r\ntwo\n\x1b[31mthree\x1b[0m\n   \nfour", 2) == "three\nfour");
+    PB_CHECK(lastLines("only", 5) == "only");
+    PB_CHECK(lastLines("", 3).empty());
+}

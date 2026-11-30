@@ -23,7 +23,7 @@ schedule `agr-steps-divide-waves.txt` from upstream's fixtures (no mission scrip
 | Find a weapon | Running | **Played, after one stall.** The schedule arms the "lights" trigger 35 s after the dark room is entered (a stand-in for the Ghost's dialogue). The player was already past that spot, so the client never reported entering it and the step waited (its fallback is 900 s). Walking back and forward again made the client report trigger `0xfc0e45a3/0x1d/120`; the lights and the following steps then ran. A trigger reported early (34) was remembered and used later. |
 | Grab the rifle | Running | **Played:** trigger 35 reported; the responder logged the loot claim (601) and granted and equipped the Khvostov. |
 | Fight through the Wall | Running | **Played in part:** the nine wave triggers were armed; the client reported waves 108, 110, 111 and 112 as the player advanced and the server placed each wave. Frame-rate governor in the fight: 60 → 50 → 40. |
-| Fight through the Fallen | Running | **Reached, then the emulator crashed.** All nine Breach waves were triggered and the player entered the Divide (slice set 96) at step 26 of 36; 19 s later the emulator exited with an access violation. Prime suspect: Platinum Banner's keyboard-prompt patch (now off by default; `docs/PC_ROUTE.md`). Not yet repeated with it off. |
+| Fight through the Fallen | Running | **Reached twice; the emulator crashed both times on entering the Divide** (slice set 96, step 26 of 36): session `agr-1` after 19 s with keyboard prompts on, session `agr-2` after 4 s with them off ("Unhandled Exception code 0xc0000005 at 0x57ed3c0", game job thread; draws had risen from about 24,000 to 230,000 a second). So the prompt patch is not the cause. Both sessions ran at a 60 fps target with the fork's optional render fixes on; upstream's runs pass this point at 30 Hz without them. Untested: 30 fps, render fixes off. |
 | Find the ship | Running | not yet played |
 | Clear out the Fallen | Running | not yet played |
 | Mission complete | Running | not yet played. Upstream's post-game screens are pushed by their unattended tooling (`postgame5.sh`), which this launcher does not run. |
@@ -47,8 +47,9 @@ Changes for a hand-played run, 2026-11-29 (session `agr-2`; upstream's files are
   `tools/pc-route/Watch-GuardianRises.ps1` reads the activity server's log and makes the pushes of
   upstream's `postgame5.sh` at the same moments (XP 0 at the Divide, XP 900 at Dock 13; after the
   outro the completed profile with the Arcadia, then the scoreboard and phase 7). Checked only
-  against a synthetic log so far: all five pushes were made in order and taken. **Not yet seen in
-  the game**: nobody has played past the Divide here.
+  against a synthetic log: all five pushes were made in order and taken. In session `agr-2` it
+  saw the Divide and made the first push, which the responder did not take in 120 s (the client
+  crashed 4 s after entering). **Not yet seen working in the game.**
 
 Server start-up for this schedule: 5 s here with the native codec (`fastServerStart`); upstream
 recorded about 16 minutes without it.

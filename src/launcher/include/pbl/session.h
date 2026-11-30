@@ -26,6 +26,10 @@ bool parseEnvProfile(std::string_view text, const std::map<std::string, std::str
 // One argument quoted for a Windows command line (CommandLineToArgvW rules).
 std::string quoteArg(std::string_view arg);
 
+// The last `count` non-blank lines of a log, for an error dialog: line ends normalised to '\n'
+// and terminal colour sequences (ESC [ ... letter) removed.
+std::string lastLines(std::string_view text, std::size_t count);
+
 // True if two comma-separated address lists name the same set (order, case and spaces ignored).
 bool sameAddressSet(std::string_view a, std::string_view b);
 
