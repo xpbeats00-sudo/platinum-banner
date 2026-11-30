@@ -317,3 +317,19 @@ open. Unknown until it runs: whether the engine accepts a clock that differs fro
 
 `tools/pc-route/measure_speed.py` reads the Guardian's position with upstream's read-only reader
 and prints metres a second beside the held rate, to check movement speed directly.
+
+### Patch 0005 run (2026-11-29, after the game was closed)
+
+* Benchmark (`Measure-Performance.ps1 -RuntimeExtra D1_FPS=120`, mission 1's opening, 170 s):
+  the clock followed the engine between 41 and 110 ticks a second (with the earlier guards the
+  held rate moved between 28 and 64 in the same scene), game time within -0.46 to +0.58 s of
+  real time in each 30 s, the GPU command thread at 87% of a core, no crash.
+* The Tower (session `speed-t1`, 120 target): the clock sat at 29-51; walking forward measured
+  4.70-5.17 m/s over six seconds (`measure_speed.py`), backward 4.2-4.3 m/s.
+* Control at a fixed 30 (session `speed-t2`, upstream's guard): 5.02 m/s in the first walking
+  second; the later seconds were faster (6-8.5 m/s) because the Guardian was being moved by hand
+  as well, so only that one sample is comparable.
+* Tab marks: "Q" and "C" on one line; "[Esc] Dismiss" and "[RMB] Show Damage Types" keep their
+  brackets (bare form only for U+E008 / U+E009 when the string is that one part).
+* Still open on the character screen: the Guardian's model does not appear there (a loading
+  spinner stays in its place), at orbit and in the Tower.

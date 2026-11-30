@@ -1,8 +1,8 @@
 diff --git a/src/core/d1_frame_rate.cpp b/src/core/d1_frame_rate.cpp
-index e84a56c0..74794b14 100644
+index e84a56c0..bbe9776f 100644
 --- a/src/core/d1_frame_rate.cpp
 +++ b/src/core/d1_frame_rate.cpp
-@@ -357,6 +357,121 @@ void HoldFast() {
+@@ -357,6 +357,126 @@ void HoldFast() {
      }
  }
  
@@ -87,7 +87,8 @@ index e84a56c0..74794b14 100644
 +        std::rotate(ring.begin(), ring.begin() + 1, ring.end());
 +        ring[4] = {now, Read<u32>(clock + 0x0C)};
 +        if (const double step = std::chrono::duration<double>(now - ring[3].at).count();
-+            step > 0.0 && step < 1.0 && ring[4].ticks != ring[3].ticks) {
++            step > 0.0 && step < 1.0 && ring[4].ticks > ring[3].ticks &&
++            ring[4].ticks - ring[3].ticks < 1000) { // the counter restarts with a new activity
 +            const double game_step = (ring[4].ticks - ring[3].ticks) / static_cast<double>(clock_rate);
 +            ran_s += step;
 +            behind_s += step - game_step; // negative while the clock runs ahead
@@ -107,6 +108,10 @@ index e84a56c0..74794b14 100644
 +        if (long_s < 0.9) {
 +            continue; // the window is still filling
 +        }
++        if (ring[4].ticks < ring[0].ticks) {
++            restart(now); // the counter restarted
++            continue;
++        }
 +        const double achieved = (ring[4].ticks - ring[0].ticks) / long_s;
 +        u32 want = cadence;
 +        // The clock stands still in loading and menus: follow only while it runs.
@@ -124,7 +129,7 @@ index e84a56c0..74794b14 100644
  // The jump's hold boost (0x6F58A0, d1reimagined-source notes/ps4-56578-frame-rate-2026-11-02.md):
  // while jump is held, each tick adds curve(t) to the vertical velocity, t = ticks held / 15, the
  // ticks held counted up to 15 (0x6F4605). A fresh press also arms a 10-tick buffer (0x6F3C9F). All
-@@ -597,7 +712,9 @@ void Install() {
+@@ -597,7 +717,9 @@ void Install() {
      if (g_setting.load() >= 0) {
          // D1 (Platinum Banner): the quicker guard for a fixed setting (see HoldFast).
          const char* fast = std::getenv("D1_FPS_FAST_GUARD");

@@ -33,10 +33,10 @@ index 39a1760f..cc4cbdd7 100644
  }
 diff --git a/src/core/d1_kbm_prompts.cpp b/src/core/d1_kbm_prompts.cpp
 new file mode 100644
-index 00000000..a0094838
+index 00000000..7fdf35e0
 --- /dev/null
 +++ b/src/core/d1_kbm_prompts.cpp
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,419 @@
 +// SPDX-FileCopyrightText: Copyright 2026 Platinum Banner contributors
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
@@ -186,7 +186,7 @@ index 00000000..a0094838
 +    for (u64 i = 0; i < strings; ++i) {
 +        const u64 at = base + i * 0x10;
 +        const u64 parts = Read<u64>(d + at + 8);
-+        if (parts == 0 || parts > 2) {
++        if (parts != 1) { // a face button has its backing disc as a second part: left bracketed
 +            continue;
 +        }
 +        const s64 offset = static_cast<s64>(at) + Read<s64>(d + at) - static_cast<s64>(first);
@@ -296,7 +296,9 @@ index 00000000..a0094838
 +            writable = false;
 +            break;
 +        }
-+        done.witness_rel = Relabel(part, alone[i] && g_bare[index] != 0 ? g_bare[index] : index);
++        // Only L1 and R1 (U+E008, U+E009): the marks beside the menu tabs.
++        const bool bare = alone[i] && (index == 8 || index == 9) && g_bare[index] != 0;
++        done.witness_rel = Relabel(part, bare ? g_bare[index] : index);
 +        done.witness = reinterpret_cast<u64>(part);
 +        ++replaced;
 +        // A face button is drawn as a coloured backing disc (U+E020, or U+E021) in the part
