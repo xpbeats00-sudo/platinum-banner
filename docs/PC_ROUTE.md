@@ -90,18 +90,29 @@ one sentence in two languages: "Swap L2 and R2 with L1 and R1" is
 "Trocar ‹E008› ‹E009› e ‹E007› ‹E006›", so U+E008 = L2, U+E009 = R2, U+E007 = L1, U+E006 = R1.
 U+E020 (and U+E021) is the coloured backing disc drawn under the icon that follows it; the patch
 removes it when that icon is relabelled (it showed as a blue box behind the label otherwise).
+U+E018 is OPTIONS: the orbit prompt is `‹E018› Menu` and the screen showed the OPTIONS icon
+there.
 **Not established:** U+E005 ("Press … to spend point", "Leave Fireteam"), U+E010 ("Rotate"),
 U+E011 ("Click … to lock"), U+E012 ("move the arrows"), U+E013 ("Toggle UI"), U+E014-E017 (a
-set of four; U+E017 "Stop Emote"), U+E018 ("Open Character", "Return to Vault"). They are left
-as icons by default.
+set of four; U+E017 "Stop Emote"). They are left as icons by default.
 
 Default labels follow the PC layout: cross `[Enter]`, circle `[Esc]`, square `[R]`, triangle
-`[1]`, R1 `[C]`, L1 `[Q]`, L2 `[RMB]`, R2 `[LMB]`. Override or add in
-`build\shadps4\user\input_config\d1-kbm-prompts.ini` (`E011=MMB`; an empty value keeps the icon).
+`[1]`, R1 `[C]`, L1 `[Q]`, L2 `[RMB]`, R2 `[LMB]`, Options `[I]`. Override or add in
+`build\shadps4\user\input_config\d1-kbm-prompts.ini` (`E011=MMB`; an empty value keeps the
+icon; printable ASCII only).
 
-Known issues: a label is one fixed text per button, so a prompt cannot tell a menu from play
-(cross is Enter in menus and Space in play); only the "[Enter] OK" pop-up prompt has been seen
-on screen; other languages' tables are relabelled the same way but were not looked at.
+**The game moves string tables in memory.** A relabelled part's text pointer is self-relative
+and points at the emulator's storage, so after a move it pointed at arbitrary memory and the
+label drew as `�▯▯` (seen on "Invite Friends"). Each relabelled part therefore carries its
+button's index in its shift field (the stored bytes are the label minus that shift), and a
+moved part is recognised and re-pointed the next time its table is looked up (log:
+"re-pointed after a move").
+
+Verified on screen (Director): `[Enter] Select`, `[1] Invite Friends`, `[I] Menu`,
+`[Esc] Dismiss`, and the pop-up `[Enter] OK`. Known issues: a label is one fixed text per
+button, so a prompt cannot tell a menu from play (cross is Enter in menus and Space in play);
+inventory, vendor and in-play prompts have not been looked at; other languages' tables are
+relabelled the same way but were not looked at.
 
 In game: **F10** opens the fork's video overlay (frame rate immediately; resolution for the
 next start). Keys (fork's `d1/PC-CONTROLS.md`): WASD move, mouse look, Space jump, Shift sprint,
