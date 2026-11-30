@@ -108,6 +108,23 @@ Tower characters, worked on 2026-11-29 (sessions `tower-t3`, `play-20261129-2158
 * `Destiny.exe` > The Tower starts the stable form (no crash, no characters): at orbit choose
   Set Destination > Earth > Restoration > Launch.
 
+The character screen's Guardian (2026-11-29, `tools/pc-route/Test-CharacterPage.ps1`):
+
+* With the geared Guardian the model never appears on the character screen (a loading spinner
+  stays; 90 s waited at orbit) and the three weapon slots show padlocks. In the owner's Tower
+  visit after mission 1 (tutorial Guardian, post-game profile pushed) the model did appear, in
+  colour, with the first weapon slot open.
+* Tried at orbit, one change each, model still absent: the mission session's unlock flags
+  (without 308 and 3391); the mission session's roster cards (`roster-def1200-helm-saint14`); a
+  full family-3/1 character card built with `d1-oracle character build --inventory
+  characters/inventory` and served through `D1_CHARACTER_FILE` (the responder logged it as
+  served). A run with the post-game profile gave no picture (the window was not in front).
+* Upstream's F47 (open) is the same widget drawn as a black silhouette; their note says it builds
+  its model from the family-3/1 card or a family-1/1 view that has never been built.
+* `d1-oracle.exe` is now built here (needs `LIBCLANG_PATH` and cmake on the path, both from this
+  project's toolchains) and `capture-rig/builds/later-56578/item-content-index.tsv` was generated
+  from the owner's packages. It is also what vendor purchases need.
+
 ## Playing on PC (upstream: 2 of 3 working in the lab)
 
 | Item | Upstream | Here |

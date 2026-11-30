@@ -43,7 +43,9 @@ param(
     # arrival in two of two runs (access violation at ...d3c0, sessions play-20261129-215814,
     # tower-b1), with upstream's list as well as the extended one. Without it the Tower loads and
     # stays up, with no characters.
-    [switch]$TowerNpcs
+    [switch]$TowerNpcs,
+    # orbit and tower: the unlock-flag list served (empty = this script's default for the session).
+    [string]$UnlockFlags = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -211,6 +213,7 @@ $ServerExtra = @($ServerExtra | ForEach-Object { $_ -split ',(?=[A-Z0-9_]+=)' } 
 if ($settings.fastServerStart -and -not ($ServerExtra -match '^D1_RSAT_NATIVE=')) { $ServerExtra = @('D1_RSAT_NATIVE=1') + $ServerExtra }
 
 $sessionArgs = @{}
+if ($UnlockFlags -and $Session -ne 'guardian-rises') { $sessionArgs.UnlockFlags = $UnlockFlags }
 if ($Session -eq 'tower') {
     $fx = Join-Path $root 'third_party\d1reimagined-source\ps4\fixtures\56578'
     $stage = Join-Path $root 'gamedata\d1r-staging'
