@@ -19,14 +19,19 @@ schedule `agr-steps-divide-waves.txt` from upstream's fixtures (no mission scrip
 | Step | Upstream | Here |
 |---|---|---|
 | The Ghost revives you | Running | **Seen (server log):** the client entered the mission and reported both opening cinematics starting and ending (incidents 2681, 891); session `agr-1`, 2026-11-29. Not watched frame by frame. |
-| Enter the Wall | Running | **Reached:** the schedule's step 3 moved the Guardian to region 112 (gameplay) 121 s after the join. Not yet played through. |
-| Find a weapon | Running | not yet played |
-| Grab the rifle | Running | not yet played |
-| Fight through the Wall | Running | not yet played |
-| Fight through the Fallen | Running | not yet played |
+| Enter the Wall | Running | **Played by the owner (session `agr-1`):** the client reported the Wall trigger (`0x992bb471/0x1d/30`), the server served the Breach and the client entered slice set 24. |
+| Find a weapon | Running | **Played, after one stall.** The schedule arms the "lights" trigger 35 s after the dark room is entered (a stand-in for the Ghost's dialogue). The player was already past that spot, so the client never reported entering it and the step waited (its fallback is 900 s). Walking back and forward again made the client report trigger `0xfc0e45a3/0x1d/120`; the lights and the following steps then ran. A trigger reported early (34) was remembered and used later. |
+| Grab the rifle | Running | **Played:** trigger 35 reported; the responder logged the loot claim (601) and granted and equipped the Khvostov. |
+| Fight through the Wall | Running | **Played in part:** the nine wave triggers were armed; the client reported waves 108, 110, 111 and 112 as the player advanced and the server placed each wave. Frame-rate governor in the fight: 60 → 50 → 40. |
+| Fight through the Fallen | Running | in progress when this was written |
 | Find the ship | Running | not yet played |
 | Clear out the Fallen | Running | not yet played |
 | Mission complete | Running | not yet played. Upstream's post-game screens are pushed by their unattended tooling (`postgame5.sh`), which this launcher does not run. |
+
+Risks noted in that session's server log, not yet hit: "squad evidence invalidated: unicorn:
+READ_UNMAPPED" (the host could not decode one squad report). The last fight's step waits for
+its squads to be cleared and holds rather than timing out, so if that evidence stays invalid
+"Clear out the Fallen" may not complete.
 
 Server start-up for this schedule: 5 s here with the native codec (`fastServerStart`); upstream
 recorded about 16 minutes without it.
