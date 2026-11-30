@@ -19,7 +19,10 @@
 #>
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,64}$')][string]$Name,
-    [int]$Minutes = 90
+    [int]$Minutes = 90,
+    # Extra D1_KEY=VALUE settings for the stand-in servers, appended after the served session's own
+    # (for example D1_AH_WORLDS=<folder> or D1_AH_ACTIVITY_REMAP=164:166).
+    [string[]]$ServerExtra = @()
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -71,4 +74,4 @@ if (-not (Test-Path -LiteralPath (Join-Path $gameDir 'sku_config.txt'))) {
 }
 if ($missingPrx) { throw "Missing from $gameDir\sce_module: $($missingPrx -join ', ') (copy the sce_module folder from your CUSA00219 dump)" }
 $patch = Join-Path $upstream 'ps4\patches\CUSA00219-56578-lab-orbit.xml'
-& (Join-Path $launcher 'd1-lab-served.ps1') -Name $Name -Minutes $Minutes -ClientPatch $patch
+& (Join-Path $launcher 'd1-lab-served.ps1') -Name $Name -Minutes $Minutes -ClientPatch $patch -Extra $ServerExtra

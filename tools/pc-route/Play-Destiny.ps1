@@ -15,7 +15,11 @@
 #>
 param(
     # Print what would be applied and stop.
-    [switch]$WhatIf
+    [switch]$WhatIf,
+    # Extra D1_KEY=VALUE settings for the stand-in servers (see Start-D1Game.ps1).
+    [string[]]$ServerExtra = @(),
+    # Session name (default play-<time>).
+    [string]$Name = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -140,9 +144,9 @@ foreach ($k in $session.Keys) {
     if ($session[$k] -eq '') { Remove-Item -Path "env:$k" -ErrorAction SilentlyContinue } else { Set-Item -Path "env:$k" -Value $session[$k] }
 }
 
-$name = 'play-' + (Get-Date).ToString('yyyyMMdd-HHmmss')
+$name = if ($Name) { $Name } else { 'play-' + (Get-Date).ToString('yyyyMMdd-HHmmss') }
 Write-Host "Starting the local servers and Destiny (session $name)..." -ForegroundColor Cyan
 Write-Host 'The game window opens in about half a minute. Close it to end the session.'
 Write-Host 'F10: frame rate and resolution.  F8: reload key bindings.  Settings: gamedata\destiny-pc.json'
-& (Join-Path $PSScriptRoot 'Start-D1Game.ps1') -Name $name -Minutes ([int]$settings.sessionMinutes)
+& (Join-Path $PSScriptRoot 'Start-D1Game.ps1') -Name $name -Minutes ([int]$settings.sessionMinutes) -ServerExtra $ServerExtra
 Write-Host 'Session ended; servers stopped.' -ForegroundColor Cyan
