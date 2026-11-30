@@ -90,6 +90,40 @@ An error seen during this work and its cause: "Could not connect to the Destiny 
 currant" appeared when the activity server had exited (a bad activity number passed by the
 survey script, since fixed). It means the client lost its activity host.
 
+## Mission logic: what the script bridge needs, and why it is blocked here
+
+Investigated 2026-11-29 from the pinned checkout (nothing downloaded, nothing run).
+
+| Piece | Where it comes from | State here |
+|---|---|---|
+| Sidecar (`tools/script-host/src/sidecar.mjs`), no npm dependencies | D1 Reimagined repository | present |
+| Node 22 or newer | installed program | present |
+| Committed tables (activities, slice states, incidents, worlds) | D1 Reimagined repository | present |
+| `d1-oracle.exe` | — | not needed by the bridge (only by vendor and loadout replies) |
+| BullShcript (script compiler and runtime, MIT) | Blam Network's `tiger` repository, pinned commit `82c57cb4` | **unavailable** |
+| gibbon (package reader the bundle exporter uses, MIT) | same repository | **unavailable** |
+| Content bundle export (`tools/script-host/tools/export-bundles.mjs <packages> <out>`; about 90 s, 44 MB, from the user's own packages) | generated locally, but needs gibbon | **blocked by the line above** |
+| Fukugen Daihon 56578 mission scripts (380 files) | same repository, `packages/fukugen-daihon/destiny1/v56578_17_04_12_1251_evil` | **unavailable** |
+
+* **`github.com/Blam-Network/tiger` is not publicly reachable**: the page and GitHub's public
+  API both return 404 (checked 2026-11-29), and the organisation's nine public repositories do
+  not include it. D1 Reimagined's contributors work from private local checkouts.
+* Upstream's own licensing notes (`ps4/design/licensing.md`, `notes/related-projects.md`): the
+  scripts carry **no licence**; a licence from Blam Network "is still being sought"; the
+  repository also holds scripts decompiled from a leaked pre-release build, which upstream calls
+  "Bungie's own code" and does not quote; the 56578 set is described as one contributor's
+  reconstruction. Upstream allows itself to read and run them from a local checkout only.
+* If a checkout were available, the bridge can be added to this project's launcher through
+  extra server settings alone (no `d1-full-game.ps1`). Two known traps: the sidecar command is
+  split on spaces (both Node's and this repository's paths contain one), and several table
+  paths default to being relative to the working directory.
+* Even with everything in place, upstream has seen in game only A Guardian Rises (in two
+  halves), the reveal cinematic, Restoration's first objective and ending, and the start of The
+  Dark Within. Every other mission's script has only been run offline.
+
+Not blocked: The Speaker (167) and The Awoken (186) cinematics were played upstream from
+hand-made step schedules that are in the repository, without the scripts.
+
 To continue the survey:
 
 1. Serve the generated worlds (`D1_AH_WORLDS`, `D1_AH_WORLDS_ACTIVITIES=all`, with the public-host
