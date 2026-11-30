@@ -60,6 +60,22 @@ closes. `-WhatIf` prints what it would apply without starting anything.
 | `frameRate` | empty | empty = the rate saved by the in-game F10 overlay; `0` = uncapped |
 | `audioSync`, `carryOnAfterStall`, `showFps`, `sessionMinutes` | true, true, false, 720 | |
 
+### Performance (measured on this machine: i7-14650HX, RTX 5060 Laptop, 1920 × 1080)
+
+| | Before | After (launcher defaults) |
+|---|---|---|
+| Frame-rate target | none set, so the console's 30 fps | `frameRate` 120 (`D1_FPS`) |
+| Log volume in a short session | 141,797 lines, synchronous; 114,762 were one graphics warning ("Coercing copy source layers") | 621 lines to orbit, written in the background (`quietLog`) |
+| Orbit / Director menus | 30 fps | about 110-120 fps; GPU command thread 4-16% busy |
+
+How the rate behaves: the fork's governor (`d1_frame_rate.cpp`) samples once a second. Two
+consecutive seconds below 97% of real time lower the rate to what the engine achieved (here
+120 → 70 during the orbit load), it then climbs 20% every 30 s of steady running, and stays 10
+below a rate that ran slow for 5 minutes. So a loading hitch costs frame rate for a while
+afterwards. Upstream's notes put the engine at about 70 updates a second in a mission on their
+PC; **gameplay has not been measured here yet**. `drawStats` (`D1_DRAW_STATS`) logs the draw
+path's cost once a second for that.
+
 ### Platinum Banner changes to the emulator
 
 The submodule stays pinned and unmodified. Our changes are patch files in `patches\shadps4\`,

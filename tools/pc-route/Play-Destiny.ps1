@@ -44,8 +44,16 @@ $defaults = [ordered]@{
     keyboardPrompts    = $true
     # Research aid: label every button icon with its code, e.g. [E005], to identify it.
     promptIconCodes    = $false
-    # Empty = the rate saved from the in-game F10 overlay (30 on first start). 0 = uncapped.
-    frameRate          = ''
+    # Target frame rate: 10..1000, 0 = uncapped, empty = the rate saved from the in-game F10
+    # overlay (the console's 30 if none was saved). The game is 30 fps on a console; higher rates
+    # use the fork's engine-clock patch.
+    frameRate          = 120
+    # Log only what the tools read (game state lines, input, errors), written in the background.
+    # false = the emulator's full synchronous log (one graphics warning alone was logged 114,762
+    # times in a short session).
+    quietLog           = $true
+    # Measurement: log the emulator's draw-path cost once a second (D1_DRAW_STATS).
+    drawStats          = $false
     audioSync          = $true     # audio paced by the sound device (fewer drops and crackles)
     carryOnAfterStall  = $true     # do not let the game halt itself after a long stall
     showFps            = $false
@@ -91,7 +99,12 @@ $apply = @(
     @('General', 'shadnet_webapi_server', 'http://127.0.0.1:31315'), @('General', 'connected_to_network', $true),
     @('General', 'enable_upnp', $false), @('General', 'discord_rpc_enabled', $false),
     # Much shorter loads after the first run.
-    @('Vulkan', 'pipeline_cache_enabled', $true)
+    @('Vulkan', 'pipeline_cache_enabled', $true),
+    @('Vulkan', 'vkvalidation_core_enabled', $false),
+    @('Log', 'sync', (-not [bool]$settings.quietLog)),
+    @('Log', 'filter', $(if ($settings.quietLog) {
+        '*:error Tty:info Input:info Config:info Loader:info Lib.VideoOut:info Render_Vulkan:critical Render:error Lib.NpParty:critical'
+    } else { '' }))
 )
 foreach ($a in $apply) { Set-ConfigValue $config $a[0] $a[1] $a[2] }
 
@@ -107,6 +120,7 @@ $session = [ordered]@{
     D1_KBM_PROMPTS_DEBUG = $(if ($settings.promptIconCodes) { '1' } else { '' })
     D1_MOUSE_INVERT_Y    = $(if ($settings.mouseInvertY) { '1' } else { '' })
     D1_FPS               = [string]$settings.frameRate
+    D1_DRAW_STATS        = $(if ($settings.drawStats) { '1' } else { '' })
     D1_AUDIO_SYNC        = $(if ($settings.audioSync) { '1' } else { '' })
     D1_HITCH_HALT        = $(if ($settings.carryOnAfterStall) { '0' } else { '' })
 }
