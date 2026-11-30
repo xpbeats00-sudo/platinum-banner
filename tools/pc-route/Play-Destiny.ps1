@@ -19,7 +19,14 @@ param(
     # Extra D1_KEY=VALUE settings for the stand-in servers (see Start-D1Game.ps1).
     [string[]]$ServerExtra = @(),
     # Session name (default play-<time>).
-    [string]$Name = ''
+    [string]$Name = '',
+    # What the stand-in services serve:
+    #   orbit           the geared level 40 Guardian at orbit with the Director open (default).
+    #   guardian-rises  a new, unarmed Guardian who starts in A Guardian Rises, with the mission
+    #                   driven by D1 Reimagined's step schedule (ps4/fixtures/56578/mission/
+    #                   agr-steps-divide-waves.txt): objectives, the rifle, the Breach's Fallen on
+    #                   their own triggers, the Divide, Dock 13 and the outro. No mission scripts.
+    [ValidateSet('orbit', 'guardian-rises')][string]$Session = 'orbit'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -124,7 +131,7 @@ $apply = @(
 foreach ($a in $apply) { Set-ConfigValue $config $a[0] $a[1] $a[2] }
 
 # -- per-session options the fork reads from the environment ---------------------------------------
-$session = [ordered]@{
+$sessionEnv = [ordered]@{
     D1_PC_LAYOUT         = $(if ($settings.pcKeyboardAndMouse) { '1' } else { '' })
     D1_MOUSE_LOOK_SENS   = [string]$settings.mouseLookSensitivity
     D1_MOUSE_ADS_SENS    = [string]$settings.mouseAimSensitivity
@@ -148,21 +155,51 @@ if ($WhatIf) {
     'emulator config changes:'
     $apply | ForEach-Object { '  {0}.{1} = {2}' -f $_[0], $_[1], $_[2] }
     'session options:'
-    $session.GetEnumerator() | ForEach-Object { '  {0,-20} {1}' -f $_.Key, $(if ($_.Value -eq '') { '(unset)' } else { $_.Value }) }
+    $sessionEnv.GetEnumerator() | ForEach-Object { '  {0,-20} {1}' -f $_.Key, $(if ($_.Value -eq '') { '(unset)' } else { $_.Value }) }
     return
 }
 
 $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $configPath -Encoding ascii
-foreach ($k in $session.Keys) {
-    if ($session[$k] -eq '') { Remove-Item -Path "env:$k" -ErrorAction SilentlyContinue } else { Set-Item -Path "env:$k" -Value $session[$k] }
+foreach ($k in $sessionEnv.Keys) {
+    if ($sessionEnv[$k] -eq '') { Remove-Item -Path "env:$k" -ErrorAction SilentlyContinue } else { Set-Item -Path "env:$k" -Value $sessionEnv[$k] }
 }
 
 $name = if ($Name) { $Name } else { 'play-' + (Get-Date).ToString('yyyyMMdd-HHmmss') }
 # Passed through `pwsh -File`, a list arrives as one comma-joined string; split it at KEY= starts.
 $ServerExtra = @($ServerExtra | ForEach-Object { $_ -split ',(?=[A-Z0-9_]+=)' } | Where-Object { $_ })
 if ($settings.fastServerStart -and -not ($ServerExtra -match '^D1_RSAT_NATIVE=')) { $ServerExtra = @('D1_RSAT_NATIVE=1') + $ServerExtra }
+
+$sessionArgs = @{}
+if ($Session -eq 'guardian-rises') {
+    # The settings tools\ps4_setup\d1-agr-run.ps1 and lab\tower-route\ending-run.ps1 -Waves serve
+    # (D1 Reimagined at 834bbbb), without their unattended pad driving: a person plays.
+    $fx = Join-Path $root 'third_party\d1reimagined-source\ps4\fixtures\56578'
+    $ch = Join-Path $fx 'characters'
+    $stage = Join-Path $root 'gamedata\d1r-staging'
+    New-Item -ItemType Directory -Force (Join-Path $stage 'sensor-cache') | Out-Null
+    $sessionArgs.Profile = Join-Path $ch 'profile-tutorial-t.bin'
+    $sessionArgs.UnlockFlags = '98,308,419,440,834,2668,3391,5021,5998,6029,433,2539,2549,3558,3587,3520,3527,3531,3533,3534,3535,3536,3544,3568,3594,3595,305,2669,2670,3389'
+    $ServerExtra = @(
+        "D1_AH_MISSION_STEPS=$fx\mission\agr-steps-divide-waves.txt",
+        'D1_AH_SENSOR_AUTHORITY=3,1,0',
+        "D1_AH_CONTROL_FILE=$stage\ah-control.txt",
+        "D1_INVENTORY=$ch\inventory-tutorial",
+        "D1_ROSTER_DIR=$ch\rosters-f0-tutorial",
+        "D1_LOOT_GRANT=0x827dbaf0=0xd100000000000401:$ch\grants\khvostov-3598.bin|$ch\grants\profile-tutorial-th.bin",
+        "D1_LOOT_GRANT_ROSTER=$ch\roster-def1200-helm-saint14",
+        'D1_AH_WORLD_PERIOD_MS=33.333333',
+        'D1_AH_SENSE_SCHEMAS=1:0x80800357,2:0x808005D9,3:0x80800830,4:0x80800387,0xC:0x80802C30,0x18:0x8080048A,0x1C:0x808005C3,0x27:0x80802B18',
+        "D1_PROFILE_PUSH_FILE=$stage\profile-push.bin",
+        "D1_AH_WORLD_TABLE=$fx\mission\world-table-tower.txt",
+        'D1_INACTIVITY_MS=86400000',
+        "D1_AH_SENSOR_CACHE=$stage\sensor-cache"
+    ) + $ServerExtra
+    foreach ($f in 'profile-push.bin', 'profile-push.item', 'profile-push.soid') {
+        Remove-Item -LiteralPath (Join-Path $stage $f) -Force -ErrorAction SilentlyContinue
+    }
+}
 Write-Host "Starting the local servers and Destiny (session $name)..." -ForegroundColor Cyan
 Write-Host 'The game window opens in about half a minute. Close it to end the session.'
 Write-Host 'F10: frame rate and resolution.  F8: reload key bindings.  Settings: gamedata\destiny-pc.json'
-& (Join-Path $PSScriptRoot 'Start-D1Game.ps1') -Name $name -Minutes ([int]$settings.sessionMinutes) -ServerExtra $ServerExtra
+& (Join-Path $PSScriptRoot 'Start-D1Game.ps1') -Name $name -Minutes ([int]$settings.sessionMinutes) -ServerExtra $ServerExtra @sessionArgs
 Write-Host 'Session ended; servers stopped.' -ForegroundColor Cyan
