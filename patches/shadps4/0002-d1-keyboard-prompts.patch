@@ -33,10 +33,10 @@ index 39a1760f..cc4cbdd7 100644
  }
 diff --git a/src/core/d1_kbm_prompts.cpp b/src/core/d1_kbm_prompts.cpp
 new file mode 100644
-index 00000000..5d02eead
+index 00000000..cbaf61c8
 --- /dev/null
 +++ b/src/core/d1_kbm_prompts.cpp
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,264 @@
 +// SPDX-FileCopyrightText: Copyright 2026 Platinum Banner contributors
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
@@ -91,6 +91,8 @@ index 00000000..5d02eead
 +
 +// Indexed by code - U+E000. The strings must outlive the game: parts point into them.
 +std::array<std::string, 0x40> g_labels;
++const std::string g_nothing; // the text of a removed backing disc
++bool g_debug = false;
 +
 +struct Done {
 +    u64 signature{};
@@ -118,6 +120,20 @@ index 00000000..5d02eead
 +#else
 +    return false;
 +#endif
++}
++
++/// Turns an icon part into plain text held by the emulator (an empty text removes it).
++void Relabel(u8* part, const std::string& text) {
++    const s64 zero = 0;
++    const s64 rel = static_cast<s64>(reinterpret_cast<uintptr_t>(text.data())) -
++                    static_cast<s64>(reinterpret_cast<uintptr_t>(part + 8));
++    const u16 length = static_cast<u16>(text.size());
++    const u16 shift = 0;
++    std::memcpy(part, &zero, sizeof zero);
++    std::memcpy(part + 8, &rel, sizeof rel);
++    std::memcpy(part + 0x14, &length, sizeof length);
++    std::memcpy(part + 0x16, &length, sizeof length);
++    std::memcpy(part + 0x18, &shift, sizeof shift);
 +}
 +
 +void PatchTable(u64 root) {
@@ -177,18 +193,23 @@ index 00000000..5d02eead
 +            writable = false;
 +            break;
 +        }
-+        const s64 zero = 0;
-+        const s64 rel = static_cast<s64>(reinterpret_cast<uintptr_t>(label.data())) -
-+                        static_cast<s64>(reinterpret_cast<uintptr_t>(part + 8));
-+        const u16 length = static_cast<u16>(label.size());
-+        const u16 shift = 0;
-+        std::memcpy(part, &zero, sizeof zero);
-+        std::memcpy(part + 8, &rel, sizeof rel);
-+        std::memcpy(part + 0x14, &length, sizeof length);
-+        std::memcpy(part + 0x16, &length, sizeof length);
-+        std::memcpy(part + 0x18, &shift, sizeof shift);
++        Relabel(part, label);
 +        done.witness = reinterpret_cast<u64>(part);
 +        ++replaced;
++        // A face button is drawn as a coloured backing disc (U+E020, or U+E021) in the part
++        // before it. Without the icon the disc would sit behind the label's first letters.
++        if (!g_debug && i > 0) {
++            auto* before = part - 0x20;
++            if (Read<s64>(before) != 0 && Read<u16>(before + 0x14) == 1) {
++                const s64 at = static_cast<s64>(first + (i - 1) * 0x20 + 8) + Read<s64>(before + 8);
++                if (at >= 0 && static_cast<u64>(at) < size) {
++                    const u16 backing = static_cast<u16>(Read<u16>(before + 0x18) + d[at]);
++                    if (backing == 0xE020 || backing == 0xE021) {
++                        Relabel(before, g_nothing);
++                    }
++                }
++            }
++        }
 +    }
 +    g_done[root] = done;
 +    if (g_reports < 24 && (icons != 0 || !writable)) {
@@ -224,6 +245,11 @@ index 00000000..5d02eead
 +    SetLabel(0xE001, "Esc");   // circle
 +    SetLabel(0xE002, "R");     // square
 +    SetLabel(0xE003, "1");     // triangle
++    // "Swap L2 and R2 with L1 and R1" is "<E008> <E009> ... <E007> <E006>" in another language.
++    SetLabel(0xE006, "C");   // R1
++    SetLabel(0xE007, "Q");   // L1
++    SetLabel(0xE008, "RMB"); // L2
++    SetLabel(0xE009, "LMB"); // R2
 +    const auto path =
 +        Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "input_config" / "d1-kbm-prompts.ini";
 +    std::ifstream file(path);
@@ -257,6 +283,7 @@ index 00000000..5d02eead
 +    if (!debug && !EnvOn("D1_KBM_PROMPTS")) {
 +        return;
 +    }
++    g_debug = debug;
 +    if (debug) {
 +        for (unsigned i = 0; i < g_labels.size(); ++i) {
 +            char text[8];

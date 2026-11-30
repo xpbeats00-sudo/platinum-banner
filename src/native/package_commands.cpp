@@ -112,6 +112,7 @@ int runFindString(const Options& opt, const pb::assets::PackageCatalog& catalog,
     struct IconUse {
         std::size_t count = 0;
         std::string example, partText;
+        std::vector<std::string> examples;
     };
     std::map<std::uint16_t, IconUse> icons;
     for (const as::PackageInfo* info : as::newestGenerations(catalog)) {
@@ -137,9 +138,32 @@ int runFindString(const Options& opt, const pb::assets::PackageCatalog& catalog,
                         const as::StringPart& part = table->parts[s.firstPart + p];
                         if (part.formatRel == 0) continue;
                         IconUse& u = icons[part.shift];
-                        if (u.count++ == 0 || (u.example.size() < 12 && table->text(i).size() > u.example.size())) {
-                            u.example = table->text(i);
+                        const std::string full = table->text(i);
+                        if (u.count++ == 0) {
+                            u.example = full;
                             u.partText = part.text;
+                        }
+                        // Up to 10 distinct examples that are plain ASCII apart from icon bytes
+                        // (in practice: the English ones), each icon shown as <E0xx>.
+                        bool english = true;
+                        std::string shown;
+                        for (std::uint32_t q = 0; q < s.partCount && english; ++q) {
+                            const as::StringPart& pp = table->parts[s.firstPart + q];
+                            if (pp.formatRel != 0 && pp.text.size() == 1) {
+                                const auto stored = static_cast<std::uint8_t>(static_cast<std::uint8_t>(pp.text[0]) - pp.shift);
+                                shown += std::format("<{:04X}>", static_cast<std::uint16_t>(pp.shift + stored));
+                                continue;
+                            }
+                            for (const char ch : pp.text) {
+                                const auto c = static_cast<unsigned char>(ch);
+                                if (c == '\n') shown += " / ";
+                                else if (c < 0x20 || c >= 0x7F) english = false;
+                                else shown.push_back(ch);
+                            }
+                        }
+                        if (english && u.examples.size() < 10 && shown.size() < 110 &&
+                            std::find(u.examples.begin(), u.examples.end(), shown) == u.examples.end()) {
+                            u.examples.push_back(shown);
                         }
                     }
                 }
@@ -164,6 +188,9 @@ int runFindString(const Options& opt, const pb::assets::PackageCatalog& catalog,
         std::string ex = escaped(use.example);
         if (ex.size() > 90) ex.resize(90);
         std::cout << std::format("code 0x{:04x} x{:<5} part \"{}\"  e.g. \"{}\"\n", code, use.count, escaped(use.partText), ex);
+        if (code >= 0xdf00) {
+            for (const std::string& s : use.examples) std::cout << "      " << s << "\n";
+        }
     }
     std::cout << std::format("find-string: {} packages, {} string tables, {} strings, {} matches{}\n", packages, tables,
                              strings, hits, hits > 40 ? " (first 40 shown)" : "");
