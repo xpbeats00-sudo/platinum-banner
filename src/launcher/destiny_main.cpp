@@ -13,6 +13,7 @@
 #include <tlhelp32.h>
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -24,7 +25,7 @@ namespace {
 
 constexpr wchar_t kClass[] = L"PlatinumBannerDestinyLauncher";
 constexpr wchar_t kTitle[] = L"Destiny";
-constexpr int kIdOrbit = 101, kIdMission = 102, kIdCancel = 103, kIdSettings = 104;
+constexpr int kIdOrbit = 101, kIdMission = 102, kIdCancel = 103, kIdSettings = 104, kIdTower = 105;
 constexpr UINT_PTR kTimer = 1;
 constexpr char kLabAddress[] = "10.77.0.2";
 
@@ -33,7 +34,7 @@ enum class Phase { Choose, Starting, Playing };
 struct App {
     std::wstring root;
     std::wstring logPath;
-    HWND window = nullptr, status = nullptr, detail = nullptr, orbit = nullptr, mission = nullptr, cancel = nullptr, settings = nullptr;
+    HWND window = nullptr, status = nullptr, detail = nullptr, orbit = nullptr, mission = nullptr, cancel = nullptr, settings = nullptr, tower = nullptr;
     HFONT titleFont = nullptr, textFont = nullptr;
     HANDLE job = nullptr, process = nullptr;
     Phase phase = Phase::Choose;
@@ -115,6 +116,7 @@ void setStatus(const wchar_t* line, const wchar_t* detail = L"") {
 void showChoice(bool choosing) {
     ShowWindow(app.orbit, choosing ? SW_SHOW : SW_HIDE);
     ShowWindow(app.mission, choosing ? SW_SHOW : SW_HIDE);
+    ShowWindow(app.tower, choosing ? SW_SHOW : SW_HIDE);
     ShowWindow(app.settings, choosing ? SW_SHOW : SW_HIDE);
     ShowWindow(app.cancel, choosing ? SW_HIDE : SW_SHOW);
 }
@@ -166,7 +168,10 @@ void stopEverything() {
     }
 }
 
-void start(bool missionOne) {
+// session: "orbit", "guardian-rises" or "tower" (Play-Destiny.ps1 -Session).
+void start(const char* session) {
+    const bool missionOne = std::strcmp(session, "guardian-rises") == 0;
+    const bool tower = std::strcmp(session, "tower") == 0;
     const std::wstring shell = findPowerShell();
     const std::wstring problem = preflight(shell);
     if (!problem.empty()) {
@@ -175,7 +180,7 @@ void start(bool missionOne) {
     }
     std::string cmd = pbl::quoteArg(narrow(shell)) + " -NoProfile -ExecutionPolicy Bypass -File " +
                       pbl::quoteArg(narrow(app.root + L"\\tools\\pc-route\\Play-Destiny.ps1"));
-    if (missionOne) cmd += " -Session guardian-rises";
+    cmd += std::string(" -Session ") + session;
     std::wstring wide = widen(cmd);
 
     SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
@@ -213,7 +218,8 @@ void start(bool missionOne) {
     app.startedAt = GetTickCount64();
     app.gameSeen = false;
     showChoice(false);
-    setStatus(L"Starting the local servers\x2026", missionOne ? L"Mission 1: A Guardian Rises" : L"Orbit, with the Director open");
+    setStatus(L"Starting the local servers\x2026", missionOne ? L"Mission 1: A Guardian Rises"
+                         : tower ? L"The Tower: at orbit choose Earth, then Restoration" : L"Orbit, with the Director open");
     SetTimer(app.window, kTimer, 500, nullptr);
 }
 
@@ -263,8 +269,9 @@ void tick() {
 LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_COMMAND:
-        if (LOWORD(wp) == kIdOrbit) start(false);
-        if (LOWORD(wp) == kIdMission) start(true);
+        if (LOWORD(wp) == kIdOrbit) start("orbit");
+        if (LOWORD(wp) == kIdMission) start("guardian-rises");
+        if (LOWORD(wp) == kIdTower) start("tower");
         if (LOWORD(wp) == kIdSettings) pbl_settings::open(w, app.root, app.textFont);
         if (LOWORD(wp) == kIdCancel) SendMessageW(w, WM_CLOSE, 0, 0);
         return 0;
@@ -351,9 +358,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     const int cw = client.right;
     app.status = child(L"STATIC", L"Choose where to start", SS_CENTER | WS_VISIBLE, 0, 104, cw, 24, 0);
     app.detail = child(L"STATIC", L"", SS_CENTER | WS_VISIBLE, 0, 130, cw, 22, 0);
-    app.orbit = child(L"BUTTON", L"Play (orbit)", BS_DEFPUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 - 215, 176, 205, 40, kIdOrbit);
-    app.mission = child(L"BUTTON", L"Mission 1: A Guardian Rises", BS_PUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 + 10, 176, 205, 40,
-                        kIdMission);
+    app.orbit = child(L"BUTTON", L"Play (orbit)", BS_DEFPUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 - 235, 176, 130, 40, kIdOrbit);
+    app.mission = child(L"BUTTON", L"Mission 1", BS_PUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 - 65, 176, 130, 40, kIdMission);
+    app.tower = child(L"BUTTON", L"The Tower", BS_PUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 + 105, 176, 130, 40, kIdTower);
     app.settings = child(L"BUTTON", L"Settings", BS_PUSHBUTTON | WS_VISIBLE | WS_TABSTOP, cw / 2 - 60, 226, 120, 30, kIdSettings);
     app.cancel = child(L"BUTTON", L"Cancel", BS_PUSHBUTTON, cw / 2 - 60, 180, 120, 34, kIdCancel);
     ShowWindow(app.window, SW_SHOW);
@@ -364,6 +371,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         for (int i = 1; i < argc; ++i) {
             if (_wcsicmp(argv[i], L"--orbit") == 0) PostMessageW(app.window, WM_COMMAND, kIdOrbit, 0);
             if (_wcsicmp(argv[i], L"--mission1") == 0) PostMessageW(app.window, WM_COMMAND, kIdMission, 0);
+            if (_wcsicmp(argv[i], L"--tower") == 0) PostMessageW(app.window, WM_COMMAND, kIdTower, 0);
         }
         LocalFree(argv);
     }

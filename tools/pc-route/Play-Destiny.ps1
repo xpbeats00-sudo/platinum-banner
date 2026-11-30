@@ -29,7 +29,21 @@ param(
     #                   driven by D1 Reimagined's step schedule (ps4/fixtures/56578/mission/
     #                   agr-steps-divide-waves.txt): objectives, the rifle, the Breach's Fallen on
     #                   their own triggers, the Divide, Dock 13 and the outro. No mission scripts.
-    [ValidateSet('orbit', 'guardian-rises')][string]$Session = 'orbit'
+    #   tower           the geared Guardian at orbit, with the social Tower served in place of the
+    #                   Restoration mission (the Tower's own Director slot is locked for this
+    #                   Guardian): Set Destination > Earth > Restoration > Launch lands in the
+    #                   Tower. Its record list also places the plaza's and the hangar's characters
+    #                   (New-TowerNpcList.ps1).
+    [ValidateSet('orbit', 'guardian-rises', 'tower')][string]$Session = 'orbit',
+    # tower: which extra areas' characters are placed (bundle tags of worlds/bundles.tsv):
+    # 0x80c7a31a plaza and underwatch, 0x80c7a2ee hangar. 'none' = upstream's list (Tower North only).
+    [string[]]$TowerBundles = @('0x80c7a31a', '0x80c7a2ee'),
+    # tower: EXPERIMENTAL, crashes here. Serve the Tower's records with the server as authority (as
+    # the mission sessions do), which is what places squads. On this route the game then crashed on
+    # arrival in two of two runs (access violation at ...d3c0, sessions play-20261129-215814,
+    # tower-b1), with upstream's list as well as the extended one. Without it the Tower loads and
+    # stays up, with no characters.
+    [switch]$TowerNpcs
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -194,6 +208,41 @@ $ServerExtra = @($ServerExtra | ForEach-Object { $_ -split ',(?=[A-Z0-9_]+=)' } 
 if ($settings.fastServerStart -and -not ($ServerExtra -match '^D1_RSAT_NATIVE=')) { $ServerExtra = @('D1_RSAT_NATIVE=1') + $ServerExtra }
 
 $sessionArgs = @{}
+if ($Session -eq 'tower') {
+    $fx = Join-Path $root 'third_party\d1reimagined-source\ps4\fixtures\56578'
+    $stage = Join-Path $root 'gamedata\d1r-staging'
+    # A staged copy of the lists with the extended Tower list beside them, and a world table whose
+    # Tower rows name it. Upstream's files are not modified.
+    $towerStage = Join-Path $stage 'mission-tower'
+    New-Item -ItemType Directory -Force (Join-Path $stage 'sensor-cache') | Out-Null
+    if (Test-Path -LiteralPath $towerStage) { Remove-Item -LiteralPath $towerStage -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $fx 'mission') -Destination $towerStage -Recurse
+    & (Join-Path $PSScriptRoot 'New-TowerNpcList.ps1') -Fixtures $fx -OutFile (Join-Path $towerStage 'sensor-clients-city_tower_all-areas.txt') -Bundles @($(if ($TowerNpcs) { $TowerBundles } else { @() }) | ForEach-Object { $_ -split ',' } | Where-Object { $_ -and $_ -ne 'none' }) | Write-Host
+    $tablePath = Join-Path $towerStage 'world-table-tower.txt'
+    $tableText = [IO.File]::ReadAllText($tablePath)
+    $handList = 'sensor-clients-city_tower_default1-squads.txt'
+    if (-not $tableText.Contains($handList)) { throw "The Tower rows were not found in $tablePath (upstream's table changed?)" }
+    [IO.File]::WriteAllText($tablePath, $tableText.Replace($handList, 'sensor-clients-city_tower_all-areas.txt'))
+    $V = Join-Path $fx 'vendor'
+    $ServerExtra = @(
+        'D1_AH_ACTIVITY_REMAP=166:0',
+        "D1_AH_WORLD_TABLE=$tablePath",
+        'D1_INACTIVITY_MS=86400000',
+        "D1_ACCOUNT_FILE=$V\account-currencies.bin",
+        "D1_VENDOR_SALES=$V\vendor-sales.tsv",
+        "D1_VENDOR_PROFILE_OBJ=$V\vendor-profile.obj",
+        "D1_VENDOR_ITEM_TEMPLATE=$V\vendor-item-template.obj",
+        'D1_VENDOR_ACCOUNT_SLOTS=308:869:25000,309:873:500,310:4548:200'
+    ) + $ServerExtra
+    if ($TowerNpcs) {
+        $ServerExtra = @(
+            'D1_AH_SENSOR_AUTHORITY=3,1,0',
+            'D1_AH_WORLD_PERIOD_MS=33.333333',
+            'D1_AH_SENSE_SCHEMAS=1:0x80800357,2:0x808005D9,3:0x80800830,4:0x80800387,0xC:0x80802C30,0x18:0x8080048A,0x1C:0x808005C3,0x27:0x80802B18',
+            "D1_AH_SENSOR_CACHE=$stage\sensor-cache"
+        ) + $ServerExtra
+    }
+}
 if ($Session -eq 'guardian-rises') {
     # The settings tools\ps4_setup\d1-agr-run.ps1 and lab\tower-route\ending-run.ps1 -Waves serve
     # (D1 Reimagined at 834bbbb), without their unattended pad driving: a person plays.

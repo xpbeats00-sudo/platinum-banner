@@ -90,6 +90,24 @@ Vendor characters are therefore missing on both routes here. Upstream's page lis
 vendors" as not yet done; their notes report vendor prompts and one vendor screen (Executor Hideo)
 in the social Tower, with squad counts they call diagnostic.
 
+Tower characters, worked on 2026-11-29 (sessions `tower-t3`, `play-20261129-215814`, `tower-b1`):
+
+* **Why the plaza and hangar are empty.** Every vendor and civilian is a squad the server places.
+  Upstream's hand list gives member counts to the 15 squads of Tower North only (group
+  `0x8d3f1166`). Upstream's generated table lists the other areas' records: plaza and underwatch
+  (`0x8cc31436`, 18 squads: Gunsmith, Cryptarch, Postmaster and others) and hangar
+  (`0x19d43443`, 16 squads). `tools/pc-route/New-TowerNpcList.ps1` builds a list with all three
+  (147 records and 34 squads added to upstream's 100); the server loaded it (246 records).
+* **Not working yet.** Served without the mission sessions' record-authority settings, the Tower
+  loads and no squad goes live. Served with them (`Play-Destiny.ps1 -Session tower -TowerNpcs`),
+  the game crashed on arrival in two of two runs, with upstream's list as well as the extended one:
+  "Unhandled Exception code 0xc0000005 at 0x590d3c0" / "0x567d3c0", right after
+  `activity:physics_join`. The low part of the address (`d3c0`) and the lines before it match the
+  crash on entering the Divide in mission 1 (`0x57ed3c0`), which is also a moment squads are
+  placed. One fault, not yet understood, seems to sit behind both.
+* `Destiny.exe` > The Tower starts the stable form (no crash, no characters): at orbit choose
+  Set Destination > Earth > Restoration > Launch.
+
 ## Playing on PC (upstream: 2 of 3 working in the lab)
 
 | Item | Upstream | Here |
