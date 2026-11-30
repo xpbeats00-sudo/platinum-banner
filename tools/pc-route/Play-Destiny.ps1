@@ -52,7 +52,11 @@ $defaults = [ordered]@{
     menuCursorSpace    = ''        # WxH of the game's cursor coordinates; empty = detect
     # Keyboard labels such as [Esc] in place of the controller button icons in the game's prompts
     # (Platinum Banner patch 0002). Labels: build\shadps4\user\input_config\d1-kbm-prompts.ini.
-    keyboardPrompts    = $true
+    # OFF by default: EXPERIMENTAL and suspected of a crash. The game moves its string tables in
+    # memory; a relabelled part then points outside the table until the table is next looked up,
+    # and a read through it before that can fault. The emulator crashed (access violation) seconds
+    # after a table was relabelled on entering the Divide in mission 1 (2026-11-29).
+    keyboardPrompts    = $false
     # Research aid: label every button icon with its code, e.g. [E005], to identify it.
     promptIconCodes    = $false
     # Target frame rate: 10..1000, 0 = uncapped, empty = the rate saved from the in-game F10
@@ -124,6 +128,8 @@ $apply = @(
     @('Vulkan', 'pipeline_cache_enabled', $true),
     @('Vulkan', 'vkvalidation_core_enabled', $false),
     @('Log', 'sync', (-not [bool]$settings.quietLog)),
+    # Background logging loses its last lines in a crash unless errors are flushed as they happen.
+    @('Log', 'flush_level', 'error'),
     @('Log', 'filter', $(if ($settings.quietLog) {
         '*:error Tty:info Input:info Config:info Loader:info Lib.VideoOut:info Render_Vulkan:critical Render:error Lib.NpParty:critical'
     } else { '' }))

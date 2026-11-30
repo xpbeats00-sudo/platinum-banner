@@ -138,6 +138,16 @@ button's index in its shift field (the stored bytes are the label minus that shi
 moved part is recognised and re-pointed the next time its table is looked up (log:
 "re-pointed after a move").
 
+**Off by default since 2026-11-29 (suspected crash).** In mission 1 the emulator exited with
+an access violation (exit code `0xC0000005`) 19 s after the player entered the Divide; the last
+line in its log was this patch relabelling a string table that had just been reloaded there.
+The patch's weakness is real whatever caused that crash: between the game moving a relabelled
+table and the next lookup of it, a relabelled part's text pointer is stale, and a read through
+it (for example by an interface element holding an entry from before the move) can touch
+unmapped memory. The log's last lines were not flushed (background logging), so the faulting
+address is not known. A safe version has to substitute the label where the game decodes a
+part, not by changing the table. `keyboardPrompts` re-enables it.
+
 Verified on screen (Director): `[Enter] Select`, `[1] Invite Friends`, `[I] Menu`,
 `[Esc] Dismiss`, and the pop-up `[Enter] OK`. Known issues: a label is one fixed text per
 button, so a prompt cannot tell a menu from play (cross is Enter in menus and Space in play);

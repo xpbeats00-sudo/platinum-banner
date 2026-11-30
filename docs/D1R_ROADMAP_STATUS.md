@@ -23,10 +23,15 @@ schedule `agr-steps-divide-waves.txt` from upstream's fixtures (no mission scrip
 | Find a weapon | Running | **Played, after one stall.** The schedule arms the "lights" trigger 35 s after the dark room is entered (a stand-in for the Ghost's dialogue). The player was already past that spot, so the client never reported entering it and the step waited (its fallback is 900 s). Walking back and forward again made the client report trigger `0xfc0e45a3/0x1d/120`; the lights and the following steps then ran. A trigger reported early (34) was remembered and used later. |
 | Grab the rifle | Running | **Played:** trigger 35 reported; the responder logged the loot claim (601) and granted and equipped the Khvostov. |
 | Fight through the Wall | Running | **Played in part:** the nine wave triggers were armed; the client reported waves 108, 110, 111 and 112 as the player advanced and the server placed each wave. Frame-rate governor in the fight: 60 → 50 → 40. |
-| Fight through the Fallen | Running | in progress when this was written |
+| Fight through the Fallen | Running | **Reached, then the emulator crashed.** All nine Breach waves were triggered and the player entered the Divide (slice set 96) at step 26 of 36; 19 s later the emulator exited with an access violation. Prime suspect: Platinum Banner's keyboard-prompt patch (now off by default; `docs/PC_ROUTE.md`). Not yet repeated with it off. |
 | Find the ship | Running | not yet played |
 | Clear out the Fallen | Running | not yet played |
 | Mission complete | Running | not yet played. Upstream's post-game screens are pushed by their unattended tooling (`postgame5.sh`), which this launcher does not run. |
+
+Performance in that session (60 fps target, 13.5 minutes): the fork's governor went 60 → 50 →
+30 ("50 ran at 40 ticks/s", "40 ran at 28 ticks/s"); the client logged 16 gaps of 200-862 ms
+between network updates; the activity server logged no slow frames. The draw-cost meter was
+off, so what limits the engine in the Breach fights is not yet measured.
 
 Risks noted in that session's server log, not yet hit: "squad evidence invalidated: unicorn:
 READ_UNMAPPED" (the host could not decode one squad report). The last fight's step waits for
