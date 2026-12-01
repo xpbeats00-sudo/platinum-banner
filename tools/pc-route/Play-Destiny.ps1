@@ -161,7 +161,7 @@ $apply = @(
     # Background logging loses its last lines in a crash unless errors are flushed as they happen.
     @('Log', 'flush_level', 'error'),
     @('Log', 'filter', $(if ($settings.quietLog) {
-        '*:error Tty:info Input:info Config:info Loader:info Lib.VideoOut:info Render_Vulkan:critical Render:error Lib.NpParty:critical'
+        '*:error Tty:info Input:info Config:info Loader:info Core.Linker:info Core:warning Lib.VideoOut:info Render_Vulkan:critical Render:error Lib.NpParty:critical'
     } else { '' }))
 )
 foreach ($a in $apply) { Set-ConfigValue $config $a[0] $a[1] $a[2] }

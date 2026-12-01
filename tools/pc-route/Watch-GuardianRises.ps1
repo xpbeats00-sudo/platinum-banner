@@ -64,7 +64,7 @@ function Publish([string]$file, [string]$what) {
     [void](Wait-Consumed $control 120 "list ($what)")
 }
 
-$state = @{ divide = $false; dock = $false; zero = $false; stepsAfterZero = 0; done = $false }
+$state = @{ divide = $false; dock = $false; zero = $false; stepsAfterZero = 0; done = $false; quick = $false }
 $seenAlive = $false
 $pos = 0L
 $carry = ''
@@ -93,11 +93,25 @@ while ($true) {
         }
         if ($line -match 'is exactly zero') { if (-not $state.zero) { Note 'last squads read zero' }; $state.zero = $true }
         elseif ($state.zero -and $line -match 'mission step \d+ at ') { $state.stepsAfterZero++ }
+        # A schedule that completes the mission by a step (upstream's quick stand-in,
+        # lab-agr-quick-then-reveal-steps.txt) has no last fight: its completion step is the cue.
+        if ($line -match 'activity 0x6e0dae89 complete') { Note 'the schedule completed the mission'; $state.quick = $true }
     }
-    if ($state.zero -and $state.stepsAfterZero -ge 4 -and -not $state.done) {
+    if ((($state.zero -and $state.stepsAfterZero -ge 4) -or $state.quick) -and -not $state.done) {
         $state.done = $true
         Note 'the outro is over: pushing the completed profile and the Arcadia'
         Start-Sleep -Seconds 5
+        if ($state.quick) {
+            # The quick schedule skips the Breach, so the rifle was never picked up. The completed
+            # profile equips it, and the client looks every equipped item up in the inventory: a
+            # missing one faulted (eboot+0x573be6 read +0x58 of the null result, session
+            # route-fault1). Grant it first, as the Breach pickup does (D1_LOOT_GRANT).
+            $ch = Join-Path $Fixtures 'characters'
+            Copy-Item -LiteralPath (Join-Path $ch 'grants\khvostov-3598.bin') -Destination (Join-Path $Staging 'profile-push.item') -Force
+            [IO.File]::WriteAllText((Join-Path $Staging 'profile-push.soid'), "d100000000000401`n", [Text.Encoding]::ASCII)
+            Push-Profile (Join-Path $ch 'grants\profile-tutorial-th.bin') 'the rifle (skipped Breach)'
+            Start-Sleep -Seconds 5
+        }
         Copy-Item -LiteralPath $need.item -Destination (Join-Path $Staging 'profile-push.item') -Force
         [IO.File]::WriteAllText((Join-Path $Staging 'profile-push.soid'), "d1000000000003f1`n", [Text.Encoding]::ASCII)
         Push-Profile $need.owned 'mission complete, XP 900, Arcadia owned'
