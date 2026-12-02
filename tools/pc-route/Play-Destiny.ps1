@@ -308,16 +308,12 @@ if ($Session -in 'guardian-rises', 'tower') {
     if ($Session -eq 'tower') {
         # Upstream's quick stand-in (lab-agr-quick-then-reveal-steps.txt) without its reveal rows:
         # mission 1 completes by a step, the post-game follows, and CONTINUE launches 165, served
-        # as the Tower (world-table-tower.txt). Its waits are cut: the 120 s stand-in for the intro
-        # cinematic's incident (a black screen) to 5 s, and the 60 s and 30 s before the completion
-        # and the post-game to 15 s and 10 s. Lab timing, not retail.
+        # as the Tower (world-table-tower.txt). Its waits are upstream's, unchanged: with the 120 s
+        # wait for the intro's incident cut to 5 s (a shorter black screen), the client faulted
+        # while loading the Tower in two of two runs (eboot+0x4cd7ea, an object handle whose pool
+        # was not allocated yet, 2026-12-01); with it, the Tower loaded with its characters.
         $steps = Join-Path $missionStage 'quick-to-tower.txt'
         $quick = @(Get-Content -LiteralPath (Join-Path $missionStage 'lab-agr-quick-then-reveal-steps.txt') | Where-Object { $_ -notmatch '^165\s' }) -join "`n"
-        foreach ($e in @(@('@2014|120 ', '@2014|5   '), @('+60       ', '+15       '), @('+30       ', '+10       '))) {
-            $count = ([regex]::Matches($quick, [regex]::Escape($e[0]))).Count
-            if ($count -ne 1) { throw "Quick schedule step '$($e[0])' was found $count times (upstream's schedule changed?)" }
-            $quick = $quick.Replace($e[0], $e[1])
-        }
         [IO.File]::WriteAllText($steps, $quick + "`n")
         $V = Join-Path $fx 'vendor'
         $ServerExtra = @(
