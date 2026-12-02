@@ -12,6 +12,12 @@
 param(
     [switch]$AllAreas,
     [switch]$NoVendors,
+    # The story's own path (D1 Reimagined maintainer, 2026-12-01; notes/ps4-56578-reveal-tower-2026-11-08.md):
+    # CONTINUE launches the reveal (165), served from its own step schedule; after it the client
+    # matchmakes the Tower itself as activity 1. world-table-cine-live.txt has rows 0 and 1 for the
+    # Tower and 165 for the reveal; the matchmade Tower needs team 0 (D1_AH_TEAM0_ACTIVITIES).
+    # Without -Reveal the Tower is served as 165 directly (a stand-in).
+    [switch]$Reveal,
     [string]$Name = ('route-' + (Get-Date).ToString('HHmmss')),
     [switch]$KeepOpen
 )
@@ -29,15 +35,21 @@ New-Item -ItemType Directory -Force $out | Out-Null
 # The quick schedule and its lists, staged; the Tower rows name the chosen list.
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 Copy-Item -LiteralPath (Join-Path $fx 'mission') -Destination $stage -Recurse
-$steps = Join-Path $stage 'quick-164.txt'
-Get-Content -LiteralPath (Join-Path $stage 'lab-agr-quick-then-reveal-steps.txt') | Where-Object { $_ -notmatch '^165\s' } | Set-Content -LiteralPath $steps
-$table = Join-Path $stage 'world-table-tower.txt'
+if ($Reveal) {
+    $steps = Join-Path $stage 'lab-agr-quick-then-reveal-steps.txt'
+    $table = Join-Path $stage 'world-table-cine-live.txt'
+} else {
+    $steps = Join-Path $stage 'quick-164.txt'
+    Get-Content -LiteralPath (Join-Path $stage 'lab-agr-quick-then-reveal-steps.txt') | Where-Object { $_ -notmatch '^165\s' } | Set-Content -LiteralPath $steps
+    $table = Join-Path $stage 'world-table-tower.txt'
+}
 if ($AllAreas) {
     & (Join-Path $PSScriptRoot 'New-TowerNpcList.ps1') -Fixtures $fx -OutFile (Join-Path $stage 'sensor-clients-city_tower_all-areas.txt') | Write-Host
     $t = [IO.File]::ReadAllText($table)
     [IO.File]::WriteAllText($table, $t.Replace('sensor-clients-city_tower_default1-squads.txt', 'sensor-clients-city_tower_all-areas.txt'))
 }
 $extra = @("D1_AH_MISSION_STEPS=$steps", "D1_AH_WORLD_TABLE=$table")
+if ($Reveal) { $extra += 'D1_AH_TEAM0_ACTIVITIES=410,416,0,1' }
 if (-not $NoVendors) {
     $V = Join-Path $fx 'vendor'
     $extra += "D1_ACCOUNT_FILE=$V\account-currencies.bin", "D1_VENDOR_SALES=$V\vendor-sales.tsv", "D1_VENDOR_PROFILE_OBJ=$V\vendor-profile.obj",
@@ -83,7 +95,13 @@ try {
         & $drive -OutDir $out -Steps 'key:D1:6000', 'wait:6', 'shot:after-hold2' | Out-Null
         if (-not (Wait-HostLine 'world table: activity index 165' 90)) { throw 'CONTINUE did not launch the Tower (see the pictures).' }
     }
-    'the Tower was launched'
+    'CONTINUE launched activity 165'
+    if ($Reveal) {
+        # The reveal plays (its schedule waits for the client's cinematic incidents), then the
+        # client launches the Tower itself as activity 1.
+        if (-not (Wait-HostLine 'world table: activity index 1 ' 900)) { throw 'The client did not launch the Tower (activity 1) after the reveal.' }
+        'the client launched the Tower (activity 1)'
+    }
     # Wait for the Tower to finish loading (the client's own state), not a fixed time.
     $loadFrom = @(Select-String -LiteralPath $log -Pattern "Entering state 'activity:in_world'").Count
     $deadline = (Get-Date).AddSeconds(300)
@@ -99,6 +117,8 @@ try {
     "game running: $([bool](Get-Process shadps4 -ErrorAction SilentlyContinue)); crash: $(if ($crash) { $crash.Line -replace '^.*SignalHandler: ', '' } else { 'none' })"
     "squads live: $(@($h | Select-String 'live members 0 -> 1').Count)"
     $h | Select-String 'live members 0 -> 1' | ForEach-Object { if ($_.Line -match 'squad (0x[0-9a-f]+)/') { $Matches[1] } } | Group-Object | ForEach-Object { "  group $($_.Name): $($_.Count)" }
+    $h | Select-String 'world table: activity index|spawn bundle team' | Select-Object -Last 4 | ForEach-Object { '  ' + ($_.Line -replace '^.*?(world table|spawn bundle)', '$1') }
+    Select-String -LiteralPath $log -Pattern 'D1: guest fault' | Select-Object -First 1 | ForEach-Object { '  ' + ($_.Line -replace '^.*?D1: ', 'D1: ') }
     "pictures: $out"
     if ($KeepOpen -and (Get-Process shadps4 -ErrorAction SilentlyContinue)) { $stop = $false; 'left open for play' }
 } finally {
