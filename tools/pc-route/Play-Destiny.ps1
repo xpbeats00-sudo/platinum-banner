@@ -29,12 +29,16 @@ param(
     #                   driven by D1 Reimagined's step schedule (ps4/fixtures/56578/mission/
     #                   agr-steps-divide-waves.txt): objectives, the rifle, the Breach's Fallen on
     #                   their own triggers, the Divide, Dock 13 and the outro. No mission scripts.
-    #   tower           the geared Guardian at orbit, with the social Tower served in place of the
-    #                   Restoration mission (the Tower's own Director slot is locked for this
-    #                   Guardian): Set Destination > Earth > Restoration > Launch lands in the
-    #                   Tower. Its record list also places the plaza's and the hangar's characters
-    #                   (New-TowerNpcList.ps1).
-    [ValidateSet('orbit', 'guardian-rises', 'tower')][string]$Session = 'orbit',
+    #   tower           straight into the Tower, by the story's own door: mission 1 served with
+    #                   upstream's quick stand-in schedule (completed seconds after the spawn, waits
+    #                   cut), the companion's post-game pushes, and an autopilot that presses Enter at
+    #                   the title and holds CONTINUE (Start-TowerAutopilot.ps1). The Tower is served
+    #                   as activity 165 with Tower North's 15 character groups (seen 2026-12-01: all
+    #                   15 live, a civilian on arrival). The Guardian is mission 1's (level 2).
+    #   tower-remap     the geared Guardian at orbit, with the social Tower served in place of the
+    #                   Restoration mission: Set Destination > Earth > Restoration > Launch. Loads
+    #                   and stays up, but no characters are placed on this route.
+    [ValidateSet('orbit', 'guardian-rises', 'tower', 'tower-remap')][string]$Session = 'orbit',
     # tower: which extra areas' characters are placed (bundle tags of worlds/bundles.tsv):
     # 0x80c7a31a plaza and underwatch, 0x80c7a2ee hangar. 'none' = upstream's list (Tower North only).
     [string[]]$TowerBundles = @('0x80c7a31a', '0x80c7a2ee'),
@@ -213,8 +217,8 @@ $ServerExtra = @($ServerExtra | ForEach-Object { $_ -split ',(?=[A-Z0-9_]+=)' } 
 if ($settings.fastServerStart -and -not ($ServerExtra -match '^D1_RSAT_NATIVE=')) { $ServerExtra = @('D1_RSAT_NATIVE=1') + $ServerExtra }
 
 $sessionArgs = @{}
-if ($UnlockFlags -and $Session -ne 'guardian-rises') { $sessionArgs.UnlockFlags = $UnlockFlags }
-if ($Session -ne 'guardian-rises') {
+if ($UnlockFlags -and $Session -notin 'guardian-rises', 'tower') { $sessionArgs.UnlockFlags = $UnlockFlags }
+if ($Session -notin 'guardian-rises', 'tower') {
     # The geared Guardian's profile with the new-character completion flags set: with upstream's
     # own file the character screen never draws the Guardian and the weapon slots are padlocked
     # (New-GearedProfile.ps1). Built once; upstream's profile is used when it cannot be built.
@@ -225,7 +229,7 @@ if ($Session -ne 'guardian-rises') {
     }
     if (Test-Path -LiteralPath $gearedProfile) { $sessionArgs.Profile = $gearedProfile }
 }
-if ($Session -eq 'tower') {
+if ($Session -eq 'tower-remap') {
     $fx = Join-Path $root 'third_party\d1reimagined-source\ps4\fixtures\56578'
     $stage = Join-Path $root 'gamedata\d1r-staging'
     # A staged copy of the lists with the extended Tower list beside them, and a world table whose
@@ -260,7 +264,7 @@ if ($Session -eq 'tower') {
         ) + $ServerExtra
     }
 }
-if ($Session -eq 'guardian-rises') {
+if ($Session -in 'guardian-rises', 'tower') {
     # The settings tools\ps4_setup\d1-agr-run.ps1 and lab\tower-route\ending-run.ps1 -Waves serve
     # (D1 Reimagined at 834bbbb), without their unattended pad driving: a person plays.
     $fx = Join-Path $root 'third_party\d1reimagined-source\ps4\fixtures\56578'
@@ -301,6 +305,30 @@ if ($Session -eq 'guardian-rises') {
         $stepText = $stepText.Replace($e[0], $e[1])
     }
     [IO.File]::WriteAllText($steps, $stepText)
+    if ($Session -eq 'tower') {
+        # Upstream's quick stand-in (lab-agr-quick-then-reveal-steps.txt) without its reveal rows:
+        # mission 1 completes by a step, the post-game follows, and CONTINUE launches 165, served
+        # as the Tower (world-table-tower.txt). Its waits are cut: the 120 s stand-in for the intro
+        # cinematic's incident (a black screen) to 5 s, and the 60 s and 30 s before the completion
+        # and the post-game to 15 s and 10 s. Lab timing, not retail.
+        $steps = Join-Path $missionStage 'quick-to-tower.txt'
+        $quick = @(Get-Content -LiteralPath (Join-Path $missionStage 'lab-agr-quick-then-reveal-steps.txt') | Where-Object { $_ -notmatch '^165\s' }) -join "`n"
+        foreach ($e in @(@('@2014|120 ', '@2014|5   '), @('+60       ', '+15       '), @('+30       ', '+10       '))) {
+            $count = ([regex]::Matches($quick, [regex]::Escape($e[0]))).Count
+            if ($count -ne 1) { throw "Quick schedule step '$($e[0])' was found $count times (upstream's schedule changed?)" }
+            $quick = $quick.Replace($e[0], $e[1])
+        }
+        [IO.File]::WriteAllText($steps, $quick + "`n")
+        $V = Join-Path $fx 'vendor'
+        $ServerExtra = @(
+            "D1_ACCOUNT_FILE=$V\account-currencies.bin",
+            "D1_VENDOR_SALES=$V\vendor-sales.tsv",
+            "D1_VENDOR_PROFILE_OBJ=$V\vendor-profile.obj",
+            "D1_VENDOR_ITEM_TEMPLATE=$V\vendor-item-template.obj",
+            'D1_VENDOR_ACCOUNT_SLOTS=308:869:25000,309:873:500,310:4548:200',
+            "D1_ORACLE=$(Join-Path $root 'gamedata\d1r-workspace\d1-server\target\release\d1-oracle.exe')"
+        ) + $ServerExtra
+    }
     $ServerExtra = @(
         "D1_AH_MISSION_STEPS=$steps",
         'D1_AH_SENSOR_AUTHORITY=3,1,0',
@@ -328,6 +356,12 @@ if ($Session -eq 'guardian-rises') {
         '-Name', $name, '-Fixtures', "`"$fx`"", '-Staging', "`"$stage`"",
         '-BootRoot', "`"$(Join-Path $root 'gamedata\d1r-workspace\cfw-staging\contained-boot')`""
     ) | Out-Null
+    if ($Session -eq 'tower') {
+        Start-Process -FilePath $shell -WindowStyle Hidden -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'Start-TowerAutopilot.ps1')`"", '-Name', $name
+        ) | Out-Null
+        Write-Host 'Going straight to the Tower: hands off the keyboard and mouse until you are there (about two minutes).' -ForegroundColor Yellow
+    }
 }
 Write-Host "Starting the local servers and Destiny (session $name)..." -ForegroundColor Cyan
 Write-Host 'The game window opens in about half a minute. Close it to end the session.'

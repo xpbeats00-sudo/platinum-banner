@@ -219,7 +219,8 @@ void start(const char* session) {
     app.gameSeen = false;
     showChoice(false);
     setStatus(L"Starting the local servers\x2026", missionOne ? L"Mission 1: A Guardian Rises"
-                         : tower ? L"The Tower: at orbit choose Earth, then Restoration" : L"Orbit, with the Director open");
+                         : tower ? L"The Tower: straight in, about 2 minutes. Hands off the keyboard and mouse."
+                               : L"Orbit, with the Director open");
     SetTimer(app.window, kTimer, 500, nullptr);
 }
 
