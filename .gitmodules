@@ -1,0 +1,16 @@
+[submodule "third_party/d1reimagined-source"]
+	path = third_party/d1reimagined-source
+	url = https://github.com/p3n1cillin/d1reimagined-source.git
+[submodule "third_party/d1preservation"]
+	path = third_party/d1preservation
+	url = https://gitlab.com/aknumbers/d1preservation.git
+[submodule "third_party/d1reimagined-shadps4"]
+	path = third_party/d1reimagined-shadps4
+	url = https://github.com/p3n1cillin/d1reimagined-shadps4.git
+	branch = d1
+[submodule "third_party/sunrise"]
+	path = third_party/sunrise
+	url = https://github.com/stanuwu/Sunrise.git
+[submodule "third_party/lizardpeter-destiny-1"]
+	path = third_party/lizardpeter-destiny-1
+	url = https://github.com/lizardpeter/destiny-1.git

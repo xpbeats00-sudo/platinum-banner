@@ -1,0 +1,231 @@
+diff --git a/src/core/d1_stability.cpp b/src/core/d1_stability.cpp
+index a1f542de..2637b7b7 100644
+--- a/src/core/d1_stability.cpp
++++ b/src/core/d1_stability.cpp
+@@ -19,6 +19,8 @@
+ // Unset: no detour; the game halts as on the console.
+ 
+ #include <array>
++#include <atomic>
++#include <string>
+ #include <cstdlib>
+ #include <cstring>
+ 
+@@ -26,6 +28,12 @@
+ #include "common/memory_patcher.h"
+ #include "core/cpu_patches.h"
+ #include "core/d1_stability.h"
++#include "core/signals.h"
++#include <fmt/format.h>
++
++#ifdef _WIN32
++#include <windows.h>
++#endif
+ 
+ namespace Core::D1Stability {
+ 
+@@ -71,9 +79,100 @@ void PS4_SYSV_ABI OnHitch(D1DetourRegisters* regs, u64) {
+     }
+ }
+ 
++// D1 (Platinum Banner): the game's call-stack capture (56578, 0x5D260; its fallback path from
++// 0x5D2EF) follows saved-rbp links from its own frame and stops only when a frame's return address
++// is zero. It never checks the link itself, so a frame whose rbp is not a frame pointer (a frame
++// the emulator made: a callback into the game from host code) sends it into unreadable memory.
++// Seen on 2026-11-29 at the same instruction (0x5D3C0) on entering the Divide, on arrival in the
++// Tower and at the mission-complete update. When the capture faults reading a link, the link is
++// taken as the end of the stack: RAX is pointed at two zero words, so the read yields zero and the
++// capture's own end test takes over. The first faults log the frame chain, for diagnosis.
++//   D1_STACKWALK_GUARD=0  leaves the fault alone.
++constexpr u64 WalkFirst = 0x5D2EF;
++constexpr u64 WalkEnd = 0x6494E;
++constexpr u64 WalkKnownFault = 0x5D3C0;
++constexpr std::array<u8, 4> WalkKnownFaultCode = {0x48, 0x8B, 0x40, 0x08}; // mov rax,[rax+8]
++alignas(16) const u64 g_end_of_chain[2] = {0, 0};
++
++#ifdef _WIN32
++bool Readable(u64 address, size_t bytes) {
++    MEMORY_BASIC_INFORMATION mbi{};
++    if (VirtualQuery(reinterpret_cast<const void*>(address), &mbi, sizeof mbi) != sizeof mbi ||
++        mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0) {
++        return false;
++    }
++    return address + bytes <= reinterpret_cast<u64>(mbi.BaseAddress) + mbi.RegionSize;
++}
++
++std::string DescribeChain(u64 rbp) {
++    const u64 base = MemoryPatcher::g_eboot_address;
++    std::string out;
++    for (int depth = 0; depth < 12; ++depth) {
++        if (!Readable(rbp, 16)) {
++            out += fmt::format(" | link {:#x} unreadable", rbp);
++            break;
++        }
++        const u64 ret = Read<u64>(rbp + 8);
++        const u64 next = Read<u64>(rbp);
++        if (ret >= base && ret < base + 0x1A00000) {
++            out += fmt::format(" | eboot+{:#x}", ret - base);
++        } else {
++            out += fmt::format(" | {:#x}", ret);
++        }
++        if (ret == 0) {
++            break;
++        }
++        rbp = next;
++    }
++    return out;
++}
++
++bool StackWalkGuard(void* context, void* /*fault_address*/) {
++    // The dispatcher passes the EXCEPTION_POINTERS (as Common::GetRip reads it).
++    auto* ctx = static_cast<EXCEPTION_POINTERS*>(context)->ContextRecord;
++    const u64 base = MemoryPatcher::g_eboot_address;
++    const u64 rip = ctx->Rip;
++    if (rip < base + WalkFirst || rip >= base + WalkEnd) {
++        return false;
++    }
++    // Only the capture's own link reads: mov rax,[rax] (48 8B 00) or mov rax,[rax+8] (48 8B 40 08).
++    const auto* code = reinterpret_cast<const u8*>(rip);
++    const bool link = code[0] == 0x48 && code[1] == 0x8B && (code[2] == 0x00 || (code[2] == 0x40 && code[3] == 0x08));
++    if (!link || Readable(ctx->Rax + (code[2] == 0x40 ? 8 : 0), 8)) {
++        return false;
++    }
++    static std::atomic<int> logged{0};
++    if (logged.fetch_add(1) < 6) {
++        LOG_WARNING(Core,
++                    "D1 stack walk guard: the call-stack capture read an unreadable link at "
++                    "eboot+{:#x} (rax={:#x}); taken as the end of the stack. Chain from rbp:{}",
++                    rip - base, ctx->Rax, DescribeChain(ctx->Rbp));
++    }
++    ctx->Rax = reinterpret_cast<u64>(g_end_of_chain);
++    return true;
++}
++#endif
++
+ } // namespace
+ 
++void InstallStackWalkGuard() {
++#ifdef _WIN32
++    const char* v = std::getenv("D1_STACKWALK_GUARD");
++    if ((v != nullptr && std::strcmp(v, "0") == 0) || MemoryPatcher::g_game_serial != "CUSA00219") {
++        return;
++    }
++    const auto* at = reinterpret_cast<const u8*>(MemoryPatcher::g_eboot_address + WalkKnownFault);
++    if (std::memcmp(at, WalkKnownFaultCode.data(), WalkKnownFaultCode.size()) != 0) {
++        LOG_ERROR(Core, "D1 stack walk guard: the 56578 capture was not found; left alone");
++        return;
++    }
++    Signals::Instance()->RegisterAccessViolationHandler(StackWalkGuard, 2);
++    LOG_INFO(Core, "D1 stack walk guard: installed");
++#endif
++}
++
+ void Install() {
++    InstallStackWalkGuard();
+     const char* v = std::getenv("D1_HITCH_HALT");
+     if (v == nullptr || *v == '\0' || MemoryPatcher::g_game_serial != "CUSA00219") {
+         return;
+diff --git a/src/core/libraries/fiber/fiber_context.cpp b/src/core/libraries/fiber/fiber_context.cpp
+index b882e289..14905534 100644
+--- a/src/core/libraries/fiber/fiber_context.cpp
++++ b/src/core/libraries/fiber/fiber_context.cpp
+@@ -76,7 +76,13 @@ _sceFiberSwitchEntry:
+ 
+     # Set stack address to provided stack
+     movq 0x18(%r11), %rsp
+-    xorl %ebp, %ebp
++    # D1 (Platinum Banner): end the frame-pointer chain with a zero record {saved rbp 0, return
++    # address 0}, as for a new thread (stack_asm.cpp). With rbp = 0 and a real return address
++    # pushed by the call below, a guest stack walk (Destiny 56578's call-stack capture, 0x5d260)
++    # took the entry frame as having a caller and read address 8: the fault at 0x5d3c0.
++    pushq $0
++    pushq $0
++    movq %rsp, %rbp
+ 
+     movq 0x20(%r11), %r10 # data->state
+ 
+diff --git a/src/core/libraries/kernel/threads/stack_asm.cpp b/src/core/libraries/kernel/threads/stack_asm.cpp
+index 1203fe81..98cc282a 100644
+--- a/src/core/libraries/kernel/threads/stack_asm.cpp
++++ b/src/core/libraries/kernel/threads/stack_asm.cpp
+@@ -32,11 +32,20 @@ asm(R"(
+ 
+ #endif
+ 
++// D1 (Platinum Banner): the new thread's frame-pointer chain ends in a zero record {saved rbp 0,
++// return address 0} at the top of its stack, as the console's thread start leaves it. With rbp at
++// the stack's very top, a guest stack walk read the two words *past* the stack as the next frame:
++// Destiny's call-stack capture (56578, 0x5d260) follows saved rbp links until a return address is
++// zero, so whenever those bytes were not zero it dereferenced garbage and faulted at 0x5d3c0 (on
++// entering the Divide, on arrival in the Tower, at the mission-complete update). The two pushes
++// keep the stack's alignment at the call.
+ asm(R"(
+   movq %rsp, %r12
+   movq %rbp, %r13
+   movq %rdx, %rsp
+-  movq %rdx, %rbp
++  pushq $0
++  pushq $0
++  movq %rsp, %rbp
+   callq *%rsi
+   movq %r13, %rbp
+   movq %r12, %rsp
+diff --git a/src/core/signals.cpp b/src/core/signals.cpp
+index de80bd4e..b3b27dc0 100644
+--- a/src/core/signals.cpp
++++ b/src/core/signals.cpp
+@@ -1,6 +1,8 @@
+ // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <atomic>
++#include <string>
+ #include <cstdlib>
+ #include <cstring>
+ #include <fmt/format.h>
+@@ -144,6 +146,45 @@ static LONG WINAPI SignalHandler(EXCEPTION_POINTERS* pExp) noexcept {
+         return EXCEPTION_CONTINUE_EXECUTION;
+     }
+ 
++    // D1 (Platinum Banner): a fault no emulator handler took goes to the title's own handler
++    // (Destiny writes a crash folder and ends itself), and the original fault was then never
++    // logged. Log it first: where the guest was, what it touched, and its frame chain.
++    if (guest_info._si_signo != 0 && g_curthread != nullptr && pExp != nullptr &&
++        pExp->ContextRecord != nullptr) {
++        static std::atomic<int> d1_logged{0};
++        if (d1_logged.fetch_add(1) < 4) {
++            const auto* c = pExp->ContextRecord;
++            const u64 base = MemoryPatcher::g_eboot_address;
++            const auto where = [base](u64 a) {
++                return (a >= base && a < base + 0x1A00000) ? fmt::format("eboot+{:#x}", a - base)
++                                                          : fmt::format("{:#x}", a);
++            };
++            std::string chain;
++            u64 frame = c->Rbp;
++            for (int i = 0; i < 10; ++i) {
++                MEMORY_BASIC_INFORMATION m{};
++                if (frame < 0x10000 || VirtualQuery(reinterpret_cast<void*>(frame), &m, sizeof m) != sizeof m ||
++                    m.State != MEM_COMMIT) {
++                    break;
++                }
++                const u64 ret = reinterpret_cast<const u64*>(frame)[1];
++                chain += " | " + where(ret);
++                if (ret == 0) {
++                    break;
++                }
++                frame = reinterpret_cast<const u64*>(frame)[0];
++            }
++            const u64 touched = code == EXCEPTION_ACCESS_VIOLATION
++                                    ? pExp->ExceptionRecord->ExceptionInformation[1]
++                                    : 0;
++            LOG_CRITICAL(Debug,
++                         "D1: guest fault {:#x} at {} (touched {:#x}) rax={:#x} rbx={:#x} rcx={:#x} "
++                         "rdx={:#x} rsi={:#x} rdi={:#x} rsp={:#x}; passed to the title's handler. "
++                         "Frames:{}",
++                         code, where(c->Rip), touched, c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi,
++                         c->Rdi, c->Rsp, chain);
++        }
++    }
+     if (guest_info._si_signo != 0) {
+         if (g_curthread &&
+             g_curthread->DispatchSignal(guest_info._si_signo, &guest_info, &guest_context)) {
